@@ -1,0 +1,342 @@
+/* ============================================================
+   SpotiBai — headless smoke test (jsdom)
+   Boots the real index.html with a mocked YouTube IFrame API and
+   exercises the main flows: routing, search, playback, transport,
+   import, queue edits, right panel.
+   Run: npm run smoke
+   ============================================================ */
+"use strict";
+
+const path = require("path");
+const fs = require("fs");
+const { fileURLToPath } = require("url");
+const { JSDOM, VirtualConsole, requestInterceptor } = require("jsdom");
+
+const ROOT = path.resolve(__dirname, "..");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let failures = 0;
+function check(name, cond, extra) {
+  if (cond) {
+    console.log(`  ok   ${name}`);
+  } else {
+    failures++;
+    console.error(`  FAIL ${name}${extra ? " — " + extra : ""}`);
+  }
+}
+
+/* Serve local files under a fake origin; external calls (fonts, YouTube,
+   CORS APIs) get an empty body so nothing hits the network. */
+const ORIGIN = "https://spotibai.test";
+
+function contentTypeFor(file) {
+  if (file.endsWith(".js")) return "application/javascript; charset=utf-8";
+  if (file.endsWith(".css")) return "text/css; charset=utf-8";
+  if (file.endsWith(".html")) return "text/html; charset=utf-8";
+  return "application/octet-stream";
+}
+
+const localOnlyInterceptor = requestInterceptor((request) => {
+  let file = null;
+  if (request.url.startsWith(ORIGIN)) {
+    const u = new URL(request.url);
+    const rel = u.pathname === "/" ? "index.html" : u.pathname.replace(/^\//, "");
+    file = path.join(ROOT, rel);
+  } else if (request.url.startsWith("file://")) {
+    file = fileURLToPath(request.url);
+  }
+  if (file) {
+    try {
+      const body = fs.readFileSync(file);
+      return new Response(body, {
+        headers: { "Content-Type": contentTypeFor(file) },
+      });
+    } catch (e) {
+      return new Response("", { status: 404 });
+    }
+  }
+  // External: pretend it loaded but is empty.
+  const type =
+    request.url.includes(".css") || request.url.includes("fonts.")
+      ? "text/css"
+      : "application/javascript";
+  return new Response("", { headers: { "Content-Type": type } });
+});
+
+/* ---- mocked YouTube player -------------------------------- */
+const PS = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
+
+function makeYT(window) {
+  class MockPlayer {
+    constructor(el, config) {
+      this.config = config;
+      this.videoId = null;
+      this.state = PS.UNSTARTED;
+      this.time = 0;
+      this.duration = 216;
+      MockPlayer.instances.push(this);
+      setTimeout(() => config.events.onReady && config.events.onReady(this), 0);
+    }
+    _state(s) {
+      this.state = s;
+      this.config.events.onStateChange && this.config.events.onStateChange({ data: s });
+    }
+    playVideo() {
+      this._state(PS.PLAYING);
+    }
+    pauseVideo() {
+      this._state(PS.PAUSED);
+    }
+    cueVideoById(id) {
+      this.videoId = typeof id === "object" ? id.videoId : id;
+      this.state = PS.UNSTARTED;
+      this._state(PS.CUED);
+    }
+    loadVideoById(id) {
+      this.videoId = typeof id === "object" ? id.videoId : id;
+      this.time = typeof id === "object" ? id.startSeconds || 0 : 0;
+      this._state(PS.PLAYING);
+    }
+    stopVideo() {
+      this._state(PS.UNSTARTED);
+    }
+    seekTo(s) {
+      this.time = s;
+    }
+    getCurrentTime() {
+      return this.time;
+    }
+    getDuration() {
+      return this.duration;
+    }
+    getPlayerState() {
+      return this.state;
+    }
+    getVideoData() {
+      return { video_id: this.videoId, title: "Mock - Song", author: "Mock" };
+    }
+    setVolume() {}
+    getPlaylist() {
+      return [];
+    }
+    cuePlaylist() {}
+    playVideoById() {}
+  }
+  MockPlayer.instances = [];
+  return { YT: { Player: MockPlayer, PlayerState: PS } };
+}
+
+async function main() {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const virtualConsole = new VirtualConsole();
+  const pageErrors = [];
+  virtualConsole.on("jsdomError", (err) => {
+    // CSS parse noise or our own script errors — collect, fail later.
+    pageErrors.push(String(err && err.message));
+  });
+
+  const { YT } = makeYT();
+  const dom = new JSDOM(html, {
+    url: ORIGIN + "/",
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    resources: { interceptors: [localOnlyInterceptor] },
+    virtualConsole,
+    beforeParse(window) {
+      window.matchMedia = () => ({
+        matches: false,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+      });
+      window.YT = YT;
+      // Offline: metadata lookups fail fast and count as "not checked".
+      window.fetch = () => Promise.reject(new Error("offline"));
+      window.addEventListener("error", (e) =>
+        pageErrors.push(String(e.message || e.error)),
+      );
+    },
+  });
+
+  const { window } = dom;
+  const doc = window.document;
+  const $ = (id) => doc.getElementById(id);
+
+  await sleep(250); // let scripts boot
+
+  console.log("\n[boot]");
+  check("App booted", !!window.App);
+  check("SB modules present", !!(window.SB.engine && window.SB.importer && window.SB.lyrics && window.SB.art));
+  check("home view active", $("view-home").classList.contains("active"));
+  check("demo queue rendered (4 rows)", doc.querySelectorAll("#home-table .tr").length === 4);
+  check("hero visible", !$("hero-card").hidden);
+  check("counts show 4 songs", $("hero-sub").textContent === "4 songs");
+
+  /* ---- engine ready (manual: API script is stubbed) ---- */
+  window.onYouTubeIframeAPIReady();
+  await sleep(50);
+  console.log("\n[engine]");
+  check("engine ready fired", window.SB.engine.isReady());
+
+  /* ---- routing ---- */
+  console.log("\n[routing]");
+  doc.querySelector('.nav-item[data-view="search"]').click();
+  check("search view active", $("view-search").classList.contains("active"));
+  await sleep(80);
+  check("global search focused", doc.activeElement === $("global-search"));
+
+  const gs = $("global-search");
+  gs.value = "funk";
+  gs.dispatchEvent(new window.Event("input", { bubbles: true }));
+  const hits = doc.querySelectorAll("#search-results .tr");
+  check("search finds 1 match", hits.length === 1, `got ${hits.length}`);
+  check("search highlights match", !!hits[0] && !!hits[0].querySelector("mark.pl-hit"));
+
+  gs.value = "";
+  gs.dispatchEvent(new window.Event("input", { bubbles: true }));
+  check("tips back after clearing", !$("search-tips").hidden);
+
+  doc.querySelector('.nav-item[data-view="library"]').click();
+  check("library view active", $("view-library").classList.contains("active"));
+  check("library rows = 4", doc.querySelectorAll("#lib-content .tr").length === 4);
+  doc.querySelector('.vs-btn[data-view="grid"]').click();
+  check("grid view class", $("lib-content").classList.contains("view-grid"));
+  doc.querySelector('.vs-btn[data-view="list"]').click();
+
+  doc.querySelector('.nav-item[data-view="home"]').click();
+  check("back home", $("view-home").classList.contains("active"));
+  $("nav-back").click();
+  check("back button returns to library", $("view-library").classList.contains("active"));
+
+  /* ---- playback ---- */
+  console.log("\n[playback]");
+  doc.querySelector('.nav-item[data-view="home"]').click();
+  $("ctl-play").click();
+  await sleep(30);
+  const mock = YT.Player.instances[0];
+  check("first track loaded", mock.videoId === "UqyT8IEBkvY", `got ${mock.videoId}`);
+  check("isPlaying true", window.App.state.isPlaying === true);
+  check("body.is-playing", doc.body.classList.contains("is-playing"));
+  check("np title", $("np-title").textContent === "24K Magic", `got "${$("np-title").textContent}"`);
+
+  mock.time = 65;
+  await sleep(60);
+  check("progress reflects time", $("np-cur").textContent === "1:05", `got ${$("np-cur").textContent}`);
+  check("duration shown", $("np-total").textContent === "3:36", `got ${$("np-total").textContent}`);
+
+  $("ctl-next").click();
+  await sleep(20);
+  check("next track loaded", mock.videoId === "OPf0YbXqDm0", `got ${mock.videoId}`);
+  $("ctl-prev").click();
+  await sleep(20);
+  check(
+    "prev from start goes to previous track",
+    mock.videoId === "UqyT8IEBkvY",
+    `got ${mock.videoId}`,
+  );
+
+  /* ended -> auto advance */
+  const beforeEnded = mock.videoId;
+  mock.time = 0;
+  mock.state = PS.ENDED;
+  mock.config.events.onStateChange({ data: PS.ENDED });
+  await sleep(20);
+  check("ENDED advances track", mock.videoId !== beforeEnded, `got ${mock.videoId}`);
+
+  /* ---- toggles ---- */
+  console.log("\n[transport toggles]");
+  $("ctl-shuffle").click();
+  check("shuffle on", $("ctl-shuffle").getAttribute("aria-pressed") === "true" && window.App.state.isShuffle);
+  $("ctl-shuffle").click();
+  check("shuffle off", window.App.state.isShuffle === false);
+  $("ctl-repeat").click();
+  check("repeat on", $("ctl-repeat").classList.contains("on") && window.App.state.isRepeat);
+  $("ctl-repeat").click();
+
+  /* ---- import ---- */
+  console.log("\n[import]");
+  $("btn-add-songs").click();
+  check("modal opens", $("add-modal").hidden === false);
+  $("bulk-input").value = "https://youtu.be/dQw4w9WgXcQ";
+  $("btn-load-links").click();
+  await sleep(400);
+  check("queue grew to 5", window.App.state.queue.length === 5, `got ${window.App.state.queue.length}`);
+  check("progress panel visible", $("import-progress").hidden === false);
+  check(
+    "progress reports the new song",
+    /ADDED|CHECKING/i.test($("ip-label").textContent),
+    `label="${$("ip-label").textContent}"`,
+  );
+  $("add-modal-close").click();
+  check("modal closes", $("add-modal").hidden === true);
+
+  /* ---- remove row ---- */
+  console.log("\n[queue edits]");
+  const rows = doc.querySelectorAll("#lib-content .tr");
+  doc.querySelector('.nav-item[data-view="library"]').click();
+  const lastRow = doc.querySelectorAll("#lib-content .tr");
+  const target = lastRow[lastRow.length - 1];
+  target.querySelector(".actions .icon-btn").click();
+  await sleep(20);
+  check("row removed", window.App.state.queue.length === 4, `got ${window.App.state.queue.length}`);
+
+  /* ---- right panel ---- */
+  console.log("\n[right panel]");
+  $("ctl-lyrics").click();
+  check("panel open", doc.body.classList.contains("panel-open"));
+  check("lyrics tab visible", !$("rp-lyrics-body").hidden && $("rp-queue-body").hidden);
+  check("lyrics shows a status message", !!$("lyr-lines").querySelector(".lyr-msg"));
+  $("rp-tab-queue").click();
+  check("queue tab back", !$("rp-queue-body").hidden && $("rp-lyrics-body").hidden);
+  check("rp now row", !!$("rp-now").querySelector(".rp-row"));
+  $("rp-close").click();
+  check("panel closed", !doc.body.classList.contains("panel-open"));
+
+  /* ---- clear ---- */
+  console.log("\n[clear]");
+  doc.querySelector('.nav-item[data-view="library"]').click();
+  $("btn-clear").click();
+  await sleep(20);
+  check("queue empty", window.App.state.queue.length === 0);
+  doc.querySelector('.nav-item[data-view="home"]').click();
+  check("empty hero shown", $("empty-hero").hidden === false && $("hero-card").hidden === true);
+
+  /* ---- share link receive ---- */
+  console.log("\n[share link]");
+  window.location.hash = "#share=1.dQw4w9WgXcQ";
+  window.dispatchEvent(new window.Event("hashchange"));
+  await sleep(400);
+  const sharedQueue = window.App.state.queue;
+  check(
+    "shared song added to empty queue",
+    sharedQueue.length === 1 && sharedQueue[0].id === "dQw4w9WgXcQ",
+    `got ${JSON.stringify(sharedQueue.map((t) => t.id))}`,
+  );
+  check("hash stripped from address", !/share=/.test(window.location.hash));
+
+  /* ---- volume ---- */
+  console.log("\n[volume]");
+  window.App.state && $("ctl-vol").click(); // mute
+  check("muted", window.App.state.volume === 0);
+  $("ctl-vol").click();
+  check("restored", window.App.state.volume > 0);
+
+  /* ---- errors? ---- */
+  const realErrors = pageErrors.filter(
+    (m) => !/Could not load|not implemented|css/i.test(m),
+  );
+  console.log("\n[page errors]");
+  check("no uncaught page errors", realErrors.length === 0, realErrors.join(" | "));
+
+  console.log(
+    `\n${failures === 0 ? "SMOKE TEST PASSED" : `SMOKE TEST FAILED (${failures})`}\n`,
+  );
+  window.close();
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error("smoke crashed:", err);
+  process.exit(1);
+});

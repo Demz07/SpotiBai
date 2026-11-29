@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SpotiBai — Music Player</title>
+    <meta
+      name="description"
+      content="SpotiBai: a Spotify-style music player with the pocket mp3 player's functionality — YouTube queues, playlists, synced lyrics and shareable links."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%231DB954'/%3E%3Cg stroke='%23000' stroke-width='1.6' fill='none' stroke-linecap='round'%3E%3Cpath d='M6.4 9.4c3.9-1.2 8.4-.8 11.5 1.3'/%3E%3Cpath d='M7.2 12.7c3.1-.9 6.7-.6 9.3 1'/%3E%3Cpath d='M8 15.9c2.4-.7 5.2-.5 7.4.8'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <!-- ============================= APP SHELL ============================= -->
+    <div class="app-shell" id="app-shell">
+      <!-- ------------------------------ SIDEBAR ---------------------------- -->
+      <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+        <a class="brand" href="#" id="brand-home" title="SpotiBai">
+          <svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="12" fill="#1DB954" />
+            <g
+              stroke="#000"
+              stroke-width="1.55"
+              fill="none"
+              stroke-linecap="round"
+            >
+              <path d="M6.4 9.4c3.9-1.2 8.4-.8 11.5 1.3" />
+              <path d="M7.2 12.7c3.1-.9 6.7-.6 9.3 1" />
+              <path d="M8 15.9c2.4-.7 5.2-.5 7.4.8" />
+            </g>
+          </svg>
+          <span class="brand-name">SpotiBai</span>
+        </a>
+
+        <nav class="side-nav">
+          <button class="nav-item active" data-view="home" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-ic">
+              <path
+                d="M12 3 4 9v12h5v-7h6v7h5V9l-8-6z"
+                class="ic-fill"
+              />
+            </svg>
+            <span>Home</span>
+          </button>
+          <button class="nav-item" data-view="search" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-ic">
+              <path
+                d="M10.5 3a7.5 7.5 0 0 1 5.94 12.06l4.25 4.26-1.42 1.41-4.26-4.25A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"
+              />
+            </svg>
+            <span>Search</span>
+          </button>
+          <button class="nav-item" data-view="library" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-ic">
+              <path
+                d="M3 5h2v14H3zM7 5h2v14H7zM12.7 4.4l1.9-.8 4.4 15.4-1.9.8z"
+              />
+            </svg>
+            <span>Your Library</span>
+          </button>
+        </nav>
+
+        <div class="side-divider" role="presentation"></div>
+
+        <div class="side-section">
+          <div class="side-section-head">
+            <span>Your Library</span>
+            <button
+              class="icon-btn tiny"
+              id="side-add"
+              type="button"
+              title="Add songs"
+              aria-label="Add songs"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+              </svg>
+            </button>
+          </div>
+          <button class="lib-nav-item active" id="lib-nav-queue" type="button">
+            <span class="lib-nav-art">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"
+                />
+              </svg>
+            </span>
+            <span class="lib-nav-meta">
+              <span class="lib-nav-title">Your Queue</span>
+              <span class="lib-nav-sub" id="lib-nav-count">Playlist · 0 songs</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="side-spacer"></div>
+
+        <div class="side-footer">
+          <button class="pill-btn primary" id="btn-add-songs" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+            </svg>
+            <span>Add songs</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- -------------------------------- MAIN ----------------------------- -->
+      <main class="main" id="main">
+        <header class="topbar" id="topbar">
+          <div class="topbar-history">
+            <button
+              class="circle-btn"
+              id="nav-back"
+              type="button"
+              title="Go back"
+              aria-label="Go back"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15.5 4.5 8 12l7.5 7.5-1.6 1.6L4.8 12l9.1-9.1z" />
+              </svg>
+            </button>
+            <button
+              class="circle-btn"
+              id="nav-fwd"
+              type="button"
+              title="Go forward"
+              aria-label="Go forward"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8.5 4.5 16 12l-7.5 7.5 1.6 1.6L19.2 12l-9.1-9.1z" />
+              </svg>
+            </button>
+          </div>
+          <label class="search-pill" id="search-pill" for="global-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="pill-ic">
+              <path
+                d="M10.5 3a7.5 7.5 0 0 1 5.94 12.06l4.25 4.26-1.42 1.41-4.26-4.25A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"
+              />
+            </svg>
+            <input
+              type="search"
+              id="global-search"
+              placeholder="What do you want to play?"
+              autocomplete="off"
+              spellcheck="false"
+              enterkeyhint="go"
+              aria-label="Search your queue"
+            />
+            <button
+              type="button"
+              class="pill-clear"
+              id="global-search-clear"
+              aria-label="Clear search"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                />
+              </svg>
+            </button>
+          </label>
+        </header>
+
+        <div class="views" id="views">
+          <!-- ============================ HOME VIEW ======================== -->
+          <section class="view active" id="view-home" aria-label="Home">
+            <div class="home-hero">
+              <h1 class="greeting" id="home-greeting">Good evening</h1>
+
+              <div class="hero-card" id="hero-card">
+                <div class="hero-art" id="hero-art" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path
+                      d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"
+                    />
+                  </svg>
+                </div>
+                <div class="hero-meta">
+                  <span class="hero-kicker">Playlist</span>
+                  <h2 class="hero-title">Your Queue</h2>
+                  <p class="hero-sub" id="hero-sub">0 songs</p>
+                </div>
+                <div class="hero-actions">
+                  <button
+                    class="big-play"
+                    id="hero-play"
+                    type="button"
+                    title="Play"
+                    aria-label="Play your queue"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </button>
+                  <button
+                    class="big-play ghost"
+                    id="hero-shuffle"
+                    type="button"
+                    title="Shuffle"
+                    aria-label="Shuffle your queue"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="empty-hero" id="empty-hero" hidden>
+                <div class="empty-art">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+                  </svg>
+                </div>
+                <div class="empty-meta">
+                  <h2>Let's find something to play</h2>
+                  <p>
+                    Paste YouTube links, playlists or radio mixes — we'll queue
+                    them up.
+                  </p>
+                  <button class="pill-btn primary" id="empty-add" type="button">
+                    <span>Add songs</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <section class="shelf" id="shelf-jump" hidden>
+              <div class="shelf-head">
+                <h2>Jump back in</h2>
+                <button class="see-all" data-goto="library" type="button">
+                  Show all
+                </button>
+              </div>
+              <div class="card-grid" id="home-cards"></div>
+            </section>
+
+            <section class="shelf" id="shelf-all" hidden>
+              <div class="shelf-head">
+                <h2>Your queue</h2>
+              </div>
+              <div class="track-table" id="home-table"></div>
+            </section>
+          </section>
+
+          <!-- =========================== SEARCH VIEW ======================= -->
+          <section class="view" id="view-search" aria-label="Search">
+            <div class="search-wrap">
+              <h1 class="page-title" id="search-title">Search</h1>
+
+              <div class="search-tips" id="search-tips">
+                <div class="tip-card">
+                  <h3>Search your queue</h3>
+                  <p>
+                    Find any song by title or artist — press Enter to play the
+                    first match.
+                  </p>
+                </div>
+                <div class="tip-card accent">
+                  <h3>Paste links anywhere</h3>
+                  <p>
+                    Copy YouTube links, playlists (list=PL…) or radio mixes
+                    (list=RD…) and paste anywhere on the page to add them.
+                  </p>
+                  <button class="pill-btn primary" id="search-add" type="button">
+                    <span>Add songs</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="results-block" id="search-results-block" hidden>
+                <div class="shelf-head">
+                  <h2 id="search-results-title">Songs in your queue</h2>
+                  <span class="results-count" id="search-results-count"></span>
+                </div>
+                <div class="track-table" id="search-results"></div>
+                <p class="no-results" id="search-no-results" hidden>
+                  No results found for your queue. Try adding more songs.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========================== LIBRARY VIEW ======================= -->
+          <section class="view" id="view-library" aria-label="Your library">
+            <div class="lib-hero">
+              <div class="lib-hero-art" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"
+                  />
+                </svg>
+              </div>
+              <div class="lib-hero-meta">
+                <span class="hero-kicker">Playlist</span>
+                <h1 class="lib-title">Your Queue</h1>
+                <p class="lib-sub" id="lib-sub">0 songs</p>
+              </div>
+            </div>
+
+            <div class="lib-bar">
+              <button
+                class="big-play"
+                id="lib-play"
+                type="button"
+                title="Play"
+                aria-label="Play your queue"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </button>
+              <button
+                class="big-play ghost subtle"
+                id="lib-shuffle"
+                type="button"
+                title="Shuffle"
+                aria-label="Shuffle your queue"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"
+                  />
+                </svg>
+              </button>
+
+              <div class="lib-toolbar">
+                <label class="inline-search" for="lib-search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M10.5 3a7.5 7.5 0 0 1 5.94 12.06l4.25 4.26-1.42 1.41-4.26-4.25A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"
+                    />
+                  </svg>
+                  <input
+                    type="search"
+                    id="lib-search"
+                    placeholder="Search in queue"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Search the queue"
+                  />
+                  <span class="inline-search-count" id="lib-search-count"></span>
+                </label>
+
+                <div class="view-switch" role="group" aria-label="Queue view">
+                  <button
+                    type="button"
+                    class="vs-btn"
+                    data-view="list"
+                    title="List view"
+                    aria-label="List view"
+                    aria-pressed="true"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 5h18v2H3zM3 11h18v2H3zM3 17h18v2H3z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="vs-btn"
+                    data-view="thumbs"
+                    title="Compact view"
+                    aria-label="Compact view"
+                    aria-pressed="false"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M3 4h6v6H3zM11 5h10v1.7H11zM11 8.3h7v1.7h-7zM3 14h6v6H3zM11 15h10v1.7H11zM11 18.3h7V20h-7z"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="vs-btn"
+                    data-view="grid"
+                    title="Grid view"
+                    aria-label="Grid view"
+                    aria-pressed="false"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"
+                      />
+                    </svg>
+                  </button>
+                </div>
+
+                <span class="toolbar-spacer"></span>
+
+                <button
+                  class="icon-btn"
+                  id="btn-share"
+                  type="button"
+                  title="Share this queue as a link"
+                  aria-label="Share queue"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.8.43-.8.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"
+                    />
+                  </svg>
+                </button>
+                <button
+                  class="icon-btn danger"
+                  id="btn-clear"
+                  type="button"
+                  title="Clear the queue"
+                  aria-label="Clear queue"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M8 4h8l1 2h4v2H3V6h4l1-2zM6.6 8h10.8l-1 13H7.6l-1-13zM9.5 10h1.6l-.3 9h-1.5l.2-9zm3.4 0h1.6l-.2 9h-1.5l.1-9z"
+                    />
+                  </svg>
+                </button>
+                <button
+                  class="pill-btn primary compact"
+                  id="lib-add"
+                  type="button"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+                  </svg>
+                  <span>Add</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="lib-content view-list" id="lib-content"></div>
+          </section>
+        </div>
+      </main>
+
+      <!-- ---------------------------- RIGHT PANEL ------------------------- -->
+      <aside class="right-panel" id="right-panel" aria-label="Now playing view">
+        <div class="rp-head">
+          <div class="rp-tabs" role="tablist">
+            <button
+              class="rp-tab active"
+              id="rp-tab-queue"
+              type="button"
+              role="tab"
+              aria-selected="true"
+            >
+              Queue
+            </button>
+            <button
+              class="rp-tab"
+              id="rp-tab-lyrics"
+              type="button"
+              role="tab"
+              aria-selected="false"
+            >
+              Lyrics
+            </button>
+          </div>
+          <button
+            class="icon-btn"
+            id="rp-close"
+            type="button"
+            title="Close"
+            aria-label="Close panel"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Queue tab -->
+        <div class="rp-body" id="rp-queue-body" role="tabpanel">
+          <div class="rp-section-title">Now playing</div>
+          <div class="rp-now" id="rp-now"></div>
+          <div class="rp-section-title" id="rp-next-title">Next up</div>
+          <div class="rp-list" id="rp-list"></div>
+        </div>
+
+        <!-- Lyrics tab -->
+        <div
+          class="rp-body lyrics-body"
+          id="rp-lyrics-body"
+          role="tabpanel"
+          hidden
+        >
+          <div class="lyr-card">
+            <div class="lyr-head">
+              <div class="lyr-song-block">
+                <img
+                  class="lyr-art"
+                  id="lyr-art"
+                  alt=""
+                  data-noart="1"
+                  hidden
+                />
+                <div class="lyr-song-meta">
+                  <div class="lyr-title" id="lyr-title">No song</div>
+                  <div class="lyr-artist" id="lyr-artist"></div>
+                </div>
+              </div>
+              <div class="lyr-tools">
+                <span class="lyr-tag" id="lyr-tag" hidden></span>
+                <span class="lyr-sync" id="lyr-sync" hidden>
+                  <button
+                    type="button"
+                    class="lyr-chip"
+                    id="lyr-tapsync"
+                    title="Out of sync? Tap SYNC, then tap the line you hear"
+                    aria-pressed="false"
+                  >
+                    SYNC
+                  </button>
+                  <button
+                    type="button"
+                    class="lyr-chip"
+                    id="lyr-earlier"
+                    title="Show lyrics earlier"
+                    aria-label="Show lyrics earlier"
+                  >
+                    −
+                  </button>
+                  <span class="lyr-offset" id="lyr-offset">0.0s</span>
+                  <button
+                    type="button"
+                    class="lyr-chip"
+                    id="lyr-later"
+                    title="Show lyrics later"
+                    aria-label="Show lyrics later"
+                  >
+                    +
+                  </button>
+                </span>
+                <button
+                  type="button"
+                  class="lyr-chip aa"
+                  id="lyr-opts-btn"
+                  title="Lyrics display options"
+                  aria-label="Lyrics display options"
+                  aria-expanded="false"
+                >
+                  Aa
+                </button>
+              </div>
+            </div>
+
+            <div class="lyr-opts" id="lyr-opts" role="dialog" hidden>
+              <div class="lyr-opts-head">
+                <span>Lyrics display</span>
+                <button type="button" id="lyr-opts-done">Done</button>
+              </div>
+              <div class="lyr-opts-rows" id="lyr-opts-rows"></div>
+            </div>
+
+            <div class="lyr-lines synced" id="lyr-lines" aria-live="polite"></div>
+
+            <div class="lyr-focus" id="lyr-focus">
+              <div class="lf-line" id="lf-prev"></div>
+              <div class="lf-line lf-cur" id="lf-cur"></div>
+              <div class="lf-line" id="lf-next"></div>
+            </div>
+
+            <div class="lyr-toast" id="lyr-toast" aria-live="polite"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ============================ NOW PLAYING BAR ======================== -->
+    <footer class="nowbar" id="nowbar">
+      <div class="np-left">
+        <img class="np-art" id="np-art" alt="" hidden />
+        <span class="np-art placeholder" id="np-art-ph" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"
+            />
+          </svg>
+        </span>
+        <div class="np-meta">
+          <span class="np-title" id="np-title">SpotiBai</span>
+          <span class="np-artist" id="np-artist">Add songs to start</span>
+        </div>
+      </div>
+
+      <div class="np-center">
+        <div class="np-controls">
+          <button
+            class="ctl-btn"
+            id="ctl-shuffle"
+            type="button"
+            title="Shuffle"
+            aria-label="Shuffle"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"
+              />
+            </svg>
+            <span class="ctl-dot" aria-hidden="true"></span>
+          </button>
+          <button
+            class="ctl-btn"
+            id="ctl-prev"
+            type="button"
+            title="Previous"
+            aria-label="Previous track"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6h2v12H6zm3.5 6L18 6v12z" />
+            </svg>
+          </button>
+          <button
+            class="play-btn"
+            id="ctl-play"
+            type="button"
+            title="Play"
+            aria-label="Play"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" id="play-ic">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <button
+            class="ctl-btn"
+            id="ctl-next"
+            type="button"
+            title="Next"
+            aria-label="Next track"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6h-2v12h2zM6 6l8.5 6L6 18z" />
+            </svg>
+          </button>
+          <button
+            class="ctl-btn"
+            id="ctl-repeat"
+            type="button"
+            title="Repeat"
+            aria-label="Repeat"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"
+              />
+            </svg>
+            <span class="ctl-one" aria-hidden="true">1</span>
+            <span class="ctl-dot" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="np-progress">
+          <span class="time" id="np-cur">0:00</span>
+          <div
+            class="slider bar"
+            id="np-seek"
+            role="slider"
+            tabindex="0"
+            aria-label="Seek"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div class="slider-track">
+              <div class="slider-fill" id="np-seek-fill"></div>
+              <div class="slider-knob" id="np-seek-knob"></div>
+            </div>
+          </div>
+          <span class="time" id="np-total">0:00</span>
+        </div>
+      </div>
+
+      <div class="np-right">
+        <button
+          class="ctl-btn"
+          id="ctl-lyrics"
+          type="button"
+          title="Lyrics"
+          aria-label="Lyrics"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"
+            />
+          </svg>
+        </button>
+        <button
+          class="ctl-btn"
+          id="ctl-queue"
+          type="button"
+          title="Queue"
+          aria-label="Queue"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 5h12v2H3zM3 10h12v2H3zM3 15h8v2H3zM16 9.5 22 13l-6 3.5z" />
+          </svg>
+        </button>
+        <div class="vol-wrap">
+          <button
+            class="ctl-btn"
+            id="ctl-vol"
+            type="button"
+            title="Mute"
+            aria-label="Mute"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" id="vol-ic">
+              <path
+                d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"
+              />
+            </svg>
+          </button>
+          <div
+            class="slider vol"
+            id="np-vol"
+            role="slider"
+            tabindex="0"
+            aria-label="Volume"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="80"
+          >
+            <div class="slider-track">
+              <div class="slider-fill" id="np-vol-fill"></div>
+              <div class="slider-knob" id="np-vol-knob"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- ============================== ADD MODAL =========================== -->
+    <div class="modal-backdrop" id="add-modal" hidden>
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-modal-title"
+      >
+        <div class="modal-head">
+          <h2 id="add-modal-title">Add songs</h2>
+          <button
+            class="icon-btn"
+            id="add-modal-close"
+            type="button"
+            aria-label="Close"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <textarea
+          class="bulk-input"
+          id="bulk-input"
+          rows="4"
+          placeholder="Paste YouTube links, playlists (list=PL…) or radio mixes (list=RD…) here…"
+          spellcheck="false"
+        ></textarea>
+
+        <div class="modal-actions">
+          <button class="pill-btn primary" id="btn-load-links" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 4 7 9l1.4 1.4L11 7.8V16h2V7.8l2.6 2.6L17 9l-5-5zM5 18v2h14v-2H5z" />
+            </svg>
+            <span>Load links / mix</span>
+          </button>
+          <button class="pill-btn ghost" id="btn-paste-clip" type="button">
+            <span>Paste clipboard</span>
+          </button>
+          <button class="pill-btn ghost" id="btn-rd-mix" type="button">
+            <span>Sample radio mix</span>
+          </button>
+        </div>
+
+        <!-- Import progress (ported from pocket-mp3-player) -->
+        <div
+          class="import-progress"
+          id="import-progress"
+          role="status"
+          aria-live="polite"
+          hidden
+        >
+          <div class="ip-head">
+            <span class="ip-icon" aria-hidden="true"></span>
+            <span class="ip-label" id="ip-label"></span>
+            <span class="ip-count" id="ip-count"></span>
+            <button
+              type="button"
+              class="ip-close"
+              id="ip-close"
+              title="Hide"
+              aria-label="Hide import status"
+            >
+              ✕
+            </button>
+          </div>
+          <div
+            class="ip-bar"
+            id="ip-bar"
+            role="progressbar"
+            aria-label="Adding songs"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <span class="ip-seg ok" id="ip-seg-ok"></span>
+            <span class="ip-seg bad" id="ip-seg-bad"></span>
+            <span class="ip-seg unknown" id="ip-seg-unknown"></span>
+          </div>
+          <div class="ip-chips" id="ip-chips"></div>
+          <ul class="ip-problems" id="ip-problems"></ul>
+          <div class="ip-actions" id="ip-actions" hidden>
+            <button type="button" class="ip-remove-btn" id="ip-remove-bad">
+              Remove songs that can't play
+            </button>
+          </div>
+        </div>
+
+        <p class="modal-hint">
+          Tip: you can also paste links anywhere on the page and SpotiBai will
+          pick them up.
+        </p>
+      </div>
+    </div>
+
+    <!-- ================================ TOAST ============================= -->
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- ========================= HIDDEN ENGINE BAY ======================== -->
+    <div id="yt-engine-bay" aria-hidden="true">
+      <div id="yt-player"></div>
+      <div id="yt-probe"></div>
+    </div>
+
+    <script src="js/player-core.js"></script>
+    <script src="js/art.js"></script>
+    <script src="js/engine.js"></script>
+    <script src="js/importer.js"></script>
+    <script src="js/lyrics.js"></script>
+    <script src="js/app.js"></script>
+    <script src="https://www.youtube.com/iframe_api"></script>
+  </body>
+</html>
