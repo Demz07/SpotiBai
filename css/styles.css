@@ -3433,8 +3433,7 @@ html.vt-on .view.active {
   }
 }
 @media (max-width: 999px) {
-  .mini-player,
-  .desktop-only {
+  .mini-player {
     display: none !important;
   }
 }
@@ -3558,4 +3557,130 @@ html.vt-on .view.active {
 }
 .pip-dialog:not([open]) {
   display: none;
+}
+
+/* YouTube discovery inside Add songs. */
+.song-search {
+  margin-bottom: 20px;
+}
+.song-search-form label,
+.song-links-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.song-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.song-search-field input {
+  flex: 1;
+  min-width: 160px;
+  padding: 12px;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  background: #242424;
+  color: white;
+  font: inherit;
+}
+.song-search-field input:focus-visible,
+.song-search-add:focus-visible {
+  outline: 2px solid var(--green-bright);
+  outline-offset: 2px;
+}
+.song-search-note {
+  color: var(--subdued);
+  font-size: 11px;
+  margin-top: 8px;
+  line-height: 1.5;
+}
+.song-search-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  margin-top: 10px;
+  color: var(--subdued);
+}
+.song-search-status a {
+  color: var(--green-bright);
+}
+.song-search-results {
+  list-style: none;
+  max-height: 310px;
+  overflow-y: auto;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.song-search-result {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.song-search-result img {
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.song-search-result a {
+  display: block;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.song-search-result a:hover {
+  text-decoration: underline;
+}
+.song-search-result p {
+  font-size: 11px;
+  color: var(--subdued);
+  margin-top: 3px;
+}
+.song-search-add {
+  white-space: nowrap;
+  padding: 8px 12px;
+  border: 1px solid #ffffff40;
+  border-radius: 18px;
+  background: transparent;
+  color: white;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.song-search-add:hover:not(:disabled) {
+  color: var(--green-bright);
+  border-color: var(--green-bright);
+}
+.song-search-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 480px) {
+  .song-search-result {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .song-search-result img {
+    width: 48px;
+    height: 40px;
+  }
+  .song-search-add {
+    padding: 8px;
+  }
+}
+.song-search-result > div {
+  grid-column: 2;
+}
+.song-search-result > button {
+  grid-column: 3;
 }

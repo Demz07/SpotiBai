@@ -412,11 +412,15 @@
       const newDirectTracks = [];
 
       for (const id of videoIds) {
+        if (!core.isVideoId(id)) continue;
         if (hasId(id)) {
           job.duplicates++;
           continue;
         }
-        const trk = placeholderTrack(id);
+        const metadata = opts.metadata && opts.metadata[id];
+        const trk = metadata
+          ? { id, title: metadata.title, artist: metadata.artist }
+          : placeholderTrack(id);
         queue().push(trk);
         newDirectTracks.push(trk);
       }
@@ -424,7 +428,7 @@
 
       App.renderAll();
 
-      if (opts.shared) {
+      if (opts.shared || opts.enqueueOnly) {
         if (wasEmpty && queue().length > 0) {
           App.playTrack(0, { autoplay: false });
         }

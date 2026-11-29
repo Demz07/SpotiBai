@@ -161,7 +161,8 @@ async function main() {
 
   const { window } = dom;
   const doc = window.document;
-  const $ = (id) => doc.getElementById(id);
+  let pipWindow;
+  const $ = (id) => doc.getElementById(id) || (pipWindow && !pipWindow.closed ? pipWindow.document.getElementById(id) : null);
 
   await sleep(250); // let scripts boot
 
@@ -173,19 +174,31 @@ async function main() {
   check("hero visible", !$("hero-card").hidden);
   check("counts show 4 songs", $("hero-sub").textContent === "4 songs");
   check("hero uses queue collage", doc.querySelectorAll("#hero-mosaic .hero-tile").length === 4);
-  check("desktop floating player shown", !$("mini-player").hidden);
+  check("obsolete desktop toggle removed", !doc.querySelector('.ctl-btn.desktop-only') && !$("ctl-mini"));
+  check("shared player hidden outside PiP", $("mini-player").hidden);
+  // Adopt the actual player into a second document, exercising the real app
+  // render/transport hooks while its DOM is outside the source tab.
+  const pipDom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
+    url: ORIGIN + "/", pretendToBeVisual: true,
+  });
+  pipWindow = pipDom.window;
+  pipWindow.closed = false;
+  const disposePip = pipWindow.close.bind(pipWindow);
+  pipWindow.close = () => {
+    if (pipWindow.closed) return;
+    pipWindow.closed = true;
+    pipWindow.dispatchEvent(new pipWindow.Event("pagehide"));
+    disposePip();
+  };
+  window.documentPictureInPicture = { requestWindow: async () => pipWindow };
+  await window.SB.pip.open();
+  check("PiP player shown", !$("mini-player").hidden);
   check("mini-player shows current track", $("mini-title").textContent === "24K Magic");
-  doc.querySelector('[data-mini-art="square"]').click();
+  pipWindow.document.querySelector('[data-mini-art="square"]').click();
   check("square artwork selected", $("mini-player").dataset.art === "square");
-  doc.querySelector('[data-mini-art="hidden"]').click();
+  pipWindow.document.querySelector('[data-mini-art="hidden"]').click();
   check("artwork can be hidden", $("mini-player").dataset.art === "hidden");
-  doc.querySelector('[data-mini-art="vinyl"]').click();
-  $("mini-close").click();
-  check("floating player closes", $("mini-player").hidden);
-  $("ctl-mini").click();
-  check("floating player reopens", !$("mini-player").hidden);
-
-
+  pipWindow.document.querySelector('[data-mini-art="vinyl"]').click();
   /* ---- engine ready (manual: API script is stubbed) ---- */
   window.onYouTubeIframeAPIReady();
   await sleep(50);
@@ -296,23 +309,7 @@ async function main() {
   check("compact lyric click seeks shared engine", mock.time === 0);
   window.fetch = offlineFetch;
 
-  // Adopt the actual player into a second document, exercising the real app
-  // render/transport hooks while its DOM is outside the source tab.
-  const pipDom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
-    url: ORIGIN + "/", pretendToBeVisual: true,
-  });
-  const pipWindow = pipDom.window;
-  pipWindow.closed = false;
-  const disposePip = pipWindow.close.bind(pipWindow);
-  pipWindow.close = () => {
-    if (pipWindow.closed) return;
-    pipWindow.closed = true;
-    pipWindow.dispatchEvent(new pipWindow.Event("pagehide"));
-    disposePip();
-  };
-  window.documentPictureInPicture = { requestWindow: async () => pipWindow };
-  await window.SB.pip.open();
-  check("external Document PiP adopts player", !$("mini-player") && !!pipWindow.document.getElementById("mini-player"));
+  check("external Document PiP adopts player", !doc.getElementById("mini-player") && !!pipWindow.document.getElementById("mini-player"));
   pipWindow.document.getElementById("mini-next").click();
   check("external next controls real queue", mock.videoId === "OPf0YbXqDm0" && pipWindow.document.getElementById("mini-title").textContent === "Uptown Funk");
   pipWindow.document.getElementById("mini-prev").click();
@@ -412,6 +409,27 @@ async function main() {
     `got ${JSON.stringify(sharedQueue.map((t) => t.id))}`,
   );
   check("hash stripped from address", !/share=/.test(window.location.hash));
+
+  /* ---- YouTube discovery -> enqueue (must not interrupt the current song) ---- */
+  console.log("\n[youtube search]");
+  const fetchBeforeSearch = window.fetch;
+  window.fetch = async (url) => {
+    if (String(url).includes("allorigins.win")) return { ok: true, text: async () => `<script>var ytInitialData = ${JSON.stringify({ contents: [{ videoRenderer: { videoId: "kJQP7kiw5Fk", title: { runs: [{ text: "Artist - Found Song" }] }, ownerText: { runs: [{ text: "Artist" }] }, lengthText: { simpleText: "3:00" } } }] })};</script>` };
+    if (String(url).includes("noembed.com")) return { ok: true, json: async () => ({ title: "Artist - Found Song", author_name: "Artist" }) };
+    return fetchBeforeSearch(url);
+  };
+  window.App.openAddModal();
+  $("yt-search-input").value = "Artist Found Song";
+  await window.SB.search.search();
+  check("YouTube results rendered", $("yt-search-results").children.length === 1);
+  const beforeSearchSong = window.SB.engine.currentId;
+  const beforeSearchSeq = window.SB.engine.seq;
+  await $("yt-search-results").querySelector("button").onclick();
+  check("search result queued", window.App.state.queue.some((track) => track.id === "kJQP7kiw5Fk"));
+  check("search Add does not interrupt playback", window.SB.engine.currentId === beforeSearchSong && window.SB.engine.seq === beforeSearchSeq);
+  check("search duplicate guarded", $("yt-search-results").querySelector("button").disabled);
+  window.App.closeAddModal();
+  window.fetch = fetchBeforeSearch;
 
   /* ---- volume ---- */
   console.log("\n[volume]");

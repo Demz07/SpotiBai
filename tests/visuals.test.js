@@ -53,8 +53,18 @@ function setup(t, options = {}) {
     offset: 0,
     lead: 0.1,
   };
+  let documentOpen = options.documentOpen !== false;
   w.PlayerCore = core;
   w.SB = {
+    pip: {
+      isDocumentOpen: () => documentOpen,
+      getDocument: () => null,
+      syncPlayback() {},
+      close() {
+        documentOpen = false;
+        w.SB.visuals.syncVisibility();
+      },
+    },
     art: {
       makeImg(track) {
         const img = w.document.createElement("img");
@@ -91,6 +101,10 @@ function setup(t, options = {}) {
   visuals.renderPlayer();
   return {
     w,
+    setOpen(value) {
+      documentOpen = value;
+      visuals.syncVisibility();
+    },
     App,
     visuals,
     calls,
@@ -183,8 +197,9 @@ test("mini-player shares transport, seeks and reflects playback/track changes", 
   assert.equal(el("mini-title").textContent, "Song 1");
 });
 
-test("art modes, close/reopen, keyboard dragging and viewport clamping persist", (t) => {
-  const { w, visuals, el } = setup(t);
+test("art modes persist and the shared player closes without an obsolete toggle", (t) => {
+  const { w, visuals, el, setOpen } = setup(t);
+  assert.equal(el("ctl-mini"), null);
   for (const mode of ["square", "hidden", "vinyl"]) {
     const button = w.document.querySelector(`[data-mini-art="${mode}"]`);
     button.click();
@@ -195,33 +210,29 @@ test("art modes, close/reopen, keyboard dragging and viewport clamping persist",
       mode,
     );
   }
-  el("mini-drag").dispatchEvent(
-    new w.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
-  );
-  assert.equal(el("mini-player").style.left, "8px");
   el("mini-close").click();
   assert.equal(visuals.isOpen(), false);
-  assert.equal(w.document.activeElement.id, "ctl-mini");
-  el("ctl-mini").click();
+  setOpen(true);
   assert.equal(visuals.isOpen(), true);
-  w.innerWidth = 600;
-  w.dispatchEvent(new w.Event("resize"));
-  assert.equal(el("mini-player").hidden, true);
-  w.innerWidth = 1200;
-  w.dispatchEvent(new w.Event("resize"));
-  assert.equal(visuals.isOpen(), true);
+  w.innerWidth = 390;
+  assert.equal(
+    visuals.isOpen(),
+    true,
+    "PiP is not limited by source viewport width",
+  );
   el("mini-player").dispatchEvent(
     new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
   assert.equal(visuals.isOpen(), false);
 });
 
-test("saved preferences restore and mobile does not request compact lyrics", (t) => {
+test("legacy open preferences never resurrect the removed in-tab overlay", (t) => {
   const { visuals, el, calls } = setup(t, {
-    width: 600,
-    prefs: { open: true, art: "square", x: -900, y: -50 },
+    documentOpen: false,
+    prefs: { open: true, art: "square", x: 20, y: 30 },
   });
   assert.equal(visuals.isOpen(), false);
+  assert.equal(el("mini-player").hidden, true);
   assert.equal(el("mini-player").dataset.art, "square");
   assert.equal(calls.length, 0);
 });
@@ -275,53 +286,4 @@ test("plain lyrics, instrumentals, network failures and empty queues have safe s
   assert.equal(el("mini-play").disabled, true);
   assert.equal(el("mini-seek").disabled, true);
   assert.match(el("mini-lyrics").textContent, /Add a song/);
-});
-
-test("pointer dragging is captured, bounded and saved", (t) => {
-  const { w, el } = setup(t);
-  const handle = el("mini-drag");
-  let captured;
-  handle.setPointerCapture = (id) => {
-    captured = id;
-  };
-  el("mini-player").getBoundingClientRect = () => ({
-    left: 100,
-    top: 100,
-    width: 300,
-    height: 600,
-  });
-  const pointer = (type, x, y) => {
-    const event = new w.Event(type);
-    Object.assign(event, { pointerId: 7, button: 0, clientX: x, clientY: y });
-    handle.dispatchEvent(event);
-  };
-  pointer("pointerdown", 110, 110);
-  assert.equal(captured, 7);
-  pointer("pointermove", 5000, -500);
-  assert.equal(el("mini-player").style.left, "1132px");
-  assert.equal(el("mini-player").style.top, "8px");
-  pointer("pointerup", 5000, -500);
-  const saved = JSON.parse(w.localStorage.getItem("spotibai:mini-player"));
-  assert.equal(saved.x, 1132);
-  assert.equal(saved.y, 8);
-  pointer("pointermove", 200, 200);
-  assert.equal(
-    el("mini-player").style.left,
-    "1132px",
-    "dragging stops on release",
-  );
-});
-
-test("restored closed player stays closed until reopened", (t) => {
-  const { visuals, el, calls } = setup(t, {
-    prefs: { open: false, art: "hidden", x: -1000, y: -1000 },
-  });
-  assert.equal(visuals.isOpen(), false);
-  assert.equal(el("mini-player").dataset.art, "hidden");
-  assert.equal(calls.length, 0);
-  el("ctl-mini").click();
-  assert.equal(visuals.isOpen(), true);
-  assert.equal(el("mini-player").style.left, "8px");
-  assert.equal(el("mini-player").style.top, "8px");
-  assert.deepEqual(calls.at(-1), ["lyrics", undefined]);
 });

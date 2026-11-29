@@ -584,6 +584,7 @@
     renderNowPlaying();
     renderRpQueue();
     scheduleSaveQueue();
+    SB.search?.refreshQueueState();
     SB.art.applyImages(state.queue[state.currentIndex] && state.queue[state.currentIndex].id);
     SB.lyrics.onMetaChange();
   }
@@ -992,15 +993,19 @@
   /* ============================================================
      ADD MODAL
      ============================================================ */
-  function openAddModal() {
+  function openAddModal(options) {
     $id("add-modal").hidden = false;
-    const input = $id("bulk-input");
+    if (options && options.import) return;
+    const input = $id(options && options.links ? "bulk-input" : "yt-search-input");
     if (input && document.activeElement !== input) {
-      setTimeout(() => input.focus({ preventScroll: true }), 40);
+      setTimeout(() => {
+        if (!$id("add-modal").hidden) input.focus({ preventScroll: true });
+      }, 40);
     }
   }
 
   function closeAddModal() {
+    SB.search?.cancel();
     $id("add-modal").hidden = true;
   }
 
@@ -1416,7 +1421,7 @@
       if (activeTag === "TEXTAREA" || activeTag === "INPUT") return;
       const text = (e.clipboardData || root.clipboardData).getData("text");
       if (core.looksLikeYouTubePaste(text)) {
-        openAddModal();
+        openAddModal({ links: true });
         const input = $id("bulk-input");
         if (input) input.value = text;
         SB.importer.importYouTubeLinks();
@@ -1503,6 +1508,7 @@
     if (QUEUE_VIEWS.includes(savedView)) state.queueView = savedView;
 
     SB.importer.init(App);
+    SB.search.init(App);
     SB.lyrics.init(App);
     SB.visuals.init(App);
     SB.pip.init(App);

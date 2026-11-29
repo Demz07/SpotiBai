@@ -227,7 +227,11 @@ test("Document PiP adopts the real controls and restores their DOM and listeners
   win.close();
   assert.equal(pip.isOpen(), false);
   assert.equal(el("mini-player"), original);
-  assert.equal(original.hidden, false);
+  assert.equal(
+    original.hidden,
+    true,
+    "the shared template stays hidden outside PiP",
+  );
   assert.equal(timers.size, 0);
   el("mini-prev").click();
   assert.equal(calls.at(-1), "prev");

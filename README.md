@@ -22,8 +22,16 @@ installs as a PWA.
   Switch tabs/apps, or move the browser-managed window to another monitor.
   Document PiP keeps the interactive controls and clickable synced lyrics;
   video PiP shows artwork/lyrics with native/system playback controls instead.
-- **In-tab mini-player** — the draggable desktop panel is still available as
-  a separate option. Position, visibility and artwork preferences are saved.
+- **No duplicate desktop overlay** — the old in-tab mini-player toggle is
+  removed. The shared player is only shown inside Document PiP; artwork style
+  is still saved on this device.
+- **YouTube search in Add songs** — search by song/artist, inspect video titles,
+  channels and durations, then **+ Add** a result without interrupting playback.
+  Duplicate tracks are marked **In queue**. Link/playlist import remains available.
+  This static site uses public proxy/search APIs (YouTube HTML, then
+  Piped/Invidious fallbacks); queries are sent to those services. If they are
+  blocked, rate-limited or offline, the UI offers retry/direct YouTube search
+  and link import instead of inventing results. No API key is embedded.
 - **Search** — instant filter across your queue with highlighted matches,
   Enter plays the first result
 - **Your Library** — playlist hero header, list / compact / grid views,
@@ -60,8 +68,14 @@ installs as a PWA.
   highlighting, per-row remove, duplicate protection
 - **Transport** — shuffle “bag” (every song plays once before repeating),
   history-aware previous, repeat-one, ENDED fallback for throttled tabs
-- **Lyrics** — LRCLIB synced lyrics, Scroll / Focus / Karaoke views, tap-to-sync
-  offset per song, size & align options, prefetching the next song’s lyrics
+- **Lyrics** — LRCLIB synced/plain lyrics with artist, exact normalized title,
+  version and duration checks. Wrong artists, covers/live/remix variants and cuts
+  more than 15 seconds away are rejected. Prefetched lyrics are rechecked once
+  video duration is known. Scroll / Focus / Karaoke share the playback clock
+  and per-song tap-to-sync offset with PiP. Plain lyrics are labelled **PLAIN**,
+  not falsely timestamped. Lyrics/source timing can still be missing or wrong;
+  use the sync controls for video intros/outros. Perfect timing for every
+  YouTube upload cannot be guaranteed.
 - **Album art** — official covers via iTunes/Deezer lookups with caching,
   falling back to video thumbnails
 - **Share links** — the whole queue travels inside the URL (`#share=1…`), no
@@ -100,7 +114,7 @@ The launcher detects browser APIs, not screen width or user-agent strings.
   management or YouTube background-playback restrictions can pause audio or
   throttle lyric updates when the app is backgrounded or the screen is locked.
 - The PiP view is not automatically reopened on reload: browsers require a fresh
-  user gesture. Closing PiP restores the existing in-tab panel and releases any
+  user gesture. Closing PiP returns its hidden player template to the source document and releases any
   canvas capture tracks. No camera, microphone or screen-capture permission is
   requested.
 
@@ -126,6 +140,7 @@ icons/                PWA icons (192/512/maskable/apple-touch)
 js/player-core.js     Pure DOM-free logic (ported, tested)
 js/engine.js          YouTube IFrame engine + stall watchdog + playlist probe
 js/importer.js        Bulk import, oEmbed checks, progress panel, unpacking
+js/search.js          YouTube discovery, public provider fallbacks, enqueue UI
 js/lyrics.js          LRCLIB search, sync, karaoke/focus views, offsets
 js/art.js             iTunes/Deezer official cover lookup + cache
 js/visuals.js         Animated queue collage + shared mini-player UI
