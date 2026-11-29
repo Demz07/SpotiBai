@@ -1,0 +1,159 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { JSDOM } = require("jsdom");
+const core = require("../js/player-core.js");
+const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../js/playlists.js"), "utf8");
+const KEY = "spotibai:playlists";
+const track = { id: "UqyT8IEBkvY", title: "First song", artist: "Singer" };
+const other = { id: "OPf0YbXqDm0", title: "Second song", artist: "Other" };
+function setup(t, raw) {
+  const dom = new JSDOM(html, { url: "https://spotibai.test/", runScripts: "outside-only", pretendToBeVisual: true });
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  if (raw !== undefined) w.localStorage.setItem(KEY, raw);
+  w.PlayerCore = core;
+  w.SB = {};
+  const played = [], flashes = [];
+  const App = { displayCase: s => String(s || ""), flash: s => flashes.push(s), playSavedPlaylist: (...args) => played.push(args) };
+  vm.runInContext(source, dom.getInternalVMContext());
+  const playlists = w.SB.playlists;
+  playlists.init(App);
+  const el = id => w.document.getElementById(id);
+  const click = text => {
+    const button = [...el("playlist-body").querySelectorAll("button")].find(b => b.textContent === text);
+    assert.ok(button, `button exists: ${text}`); button.click();
+  };
+  function create(name, song) {
+    if (song) playlists.openPicker(song); else el("playlist-create").click();
+    el("playlist-name").value = name;
+    el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
+  }
+  const open = id => w.document.querySelector(`.playlist-card[data-playlist-id="${id}"]`).click();
+  return { w, playlists, el, click, create, open, played, flashes };
+}
+
+test("create empty or song-seeded playlists, persist snapshots and restore on reload", t => {
+  const { w, playlists, create, el } = setup(t);
+  create("  Road trip  ", track);
+  create("Chill");
+  assert.equal(playlists.getAll()[0].name, "Road trip");
+  assert.equal(playlists.getAll()[0].tracks[0].id, track.id);
+  assert.equal(playlists.getAll()[1].tracks.length, 0);
+  assert.equal(el("playlist-list").querySelectorAll("button").length, 2);
+  const reloaded = setup(t, w.localStorage.getItem(KEY));
+  assert.equal(JSON.stringify(reloaded.playlists.getAll()), JSON.stringify(playlists.getAll()));
+  const snapshot = playlists.getAll(); snapshot[0].name = "mutated";
+  assert.equal(playlists.getAll()[0].name, "Road trip");
+});
+
+test("picker lists existing playlists, adds without replacing songs and disables duplicates", t => {
+  const { playlists, create, el, w } = setup(t);
+  create("Favorites", track);
+  const id = playlists.getAll()[0].id;
+  playlists.openPicker(other);
+  const choice = el("playlist-body").querySelector(`[data-playlist-id="${id}"]`);
+  choice.click();
+  assert.equal(playlists.getAll()[0].tracks.length, 2);
+  assert.equal(el("playlist-dialog").open, false);
+  playlists.openPicker(other);
+  const duplicate = el("playlist-body").querySelector(`[data-playlist-id="${id}"]`);
+  assert.equal(duplicate.disabled, true);
+  duplicate.click();
+  assert.equal(playlists.getAll()[0].tracks.length, 2);
+  assert.ok(w.localStorage.getItem(KEY));
+});
+
+test("song options can create a playlist directly and never call the queue remove callback on add", t => {
+  const { playlists, click, el, w } = setup(t);
+  let removed = false;
+  playlists.openSong(track, { remove: () => { removed = true; } });
+  click("Add to playlist");
+  el("playlist-name").value = "New from song";
+  el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
+  assert.equal(playlists.getAll()[0].tracks[0].id, track.id);
+  assert.equal(removed, false);
+  playlists.openSong(track, { remove: () => { removed = true; } });
+  click("Remove from queue");
+  assert.equal(removed, true);
+  assert.equal(el("playlist-dialog").open, false);
+});
+
+test("blank/duplicate names report errors; malicious names and song labels stay plain text", t => {
+  const { playlists, create, el } = setup(t);
+  create("  ", track);
+  assert.match(el("playlist-status").textContent, /Enter/);
+  assert.equal(playlists.getAll().length, 0);
+  create("Favorites");
+  create("FAVORITES", track);
+  assert.match(el("playlist-status").textContent, /already exists/);
+  assert.equal(playlists.getAll().length, 1);
+  create('<img src=x onerror="alert(1)">', { ...track, title: "<script>bad</script>" });
+  assert.equal(el("playlist-list").querySelector("img"), null);
+  assert.equal(el("playlist-list").querySelector("script"), null);
+  assert.equal(playlists.getAll().length, 2);
+});
+
+test("playlist song removal confirms, supports cancel, and leaves other playlists intact", t => {
+  const { playlists, create, open, click } = setup(t);
+  create("First", track); create("Second", track);
+  const [first, second] = playlists.getAll();
+  playlists.openSong(track, { playlistId: first.id });
+  click("Remove from this playlist"); click("Cancel");
+  assert.equal(playlists.getAll()[0].tracks.length, 1);
+  playlists.openSong(track, { playlistId: first.id });
+  click("Remove from this playlist"); click("Remove");
+  assert.equal(playlists.getAll()[0].tracks.length, 0);
+  assert.equal(playlists.getAll()[1].tracks.length, 1);
+  open(second.id); click("Delete playlist"); click("Cancel");
+  assert.equal(playlists.getAll().length, 2);
+  click("Delete playlist"); click("Remove");
+  assert.equal(playlists.getAll().length, 1);
+});
+
+test("storage write failures show an error and never pretend a playlist was saved", t => {
+  const { w, playlists, create, el } = setup(t);
+  const original = w.Storage.prototype.setItem;
+  w.Storage.prototype.setItem = () => { throw new Error("quota exceeded"); };
+  create("Unsaved", track);
+  assert.equal(playlists.getAll().length, 0);
+  assert.equal(el("playlist-dialog").open, true);
+  assert.match(el("playlist-status").textContent, /Could not save/);
+  w.Storage.prototype.setItem = original;
+});
+
+test("malformed storage is safe; restore validates ids, duplicate tracks and version", t => {
+  for (const raw of ["{", "null", JSON.stringify({ v: 99, playlists: [] })]) {
+    assert.equal(setup(t, raw).playlists.getAll().length, 0);
+  }
+  const raw = JSON.stringify({ v: 1, playlists: [null, { id: "bad id", name: "Bad", tracks: [] }, { id: "valid", name: "Good", tracks: [track, track, { id: "bad" }, other] }, { id: "valid", name: "duplicate", tracks: [] }] });
+  const { playlists } = setup(t, raw);
+  assert.equal(playlists.getAll().length, 1);
+  assert.equal(playlists.getAll()[0].tracks.length, 2);
+});
+
+test("Escape closes the chooser and restores focus without modifying playlists", t => {
+  const { w, el, playlists } = setup(t);
+  el("playlist-create").focus();
+  playlists.openPicker(track);
+  el("playlist-dialog").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.equal(el("playlist-dialog").open, false);
+  assert.equal(w.document.activeElement, el("playlist-create"));
+  assert.equal(playlists.getAll().length, 0);
+});
+
+test("500-song and 100-playlist limits are enforced without changing stored data", t => {
+  const many = Array.from({ length: 500 }, (_, i) => ({ id: `a${String(i).padStart(10, "0")}`, title: "Song", artist: "Artist" }));
+  const { playlists, el } = setup(t, JSON.stringify({ v: 1, playlists: [{ id: "full", name: "Full", tracks: many }] }));
+  playlists.openPicker(track);
+  el("playlist-body").querySelector('[data-playlist-id="full"]').click();
+  assert.match(el("playlist-status").textContent, /500/);
+  assert.equal(playlists.getAll()[0].tracks.length, 500);
+  const full = setup(t, JSON.stringify({ v: 1, playlists: Array.from({ length: 100 }, (_, i) => ({ id: `pl-${i}`, name: `List ${i}`, tracks: [] })) }));
+  full.create("One more", track);
+  assert.match(full.el("playlist-status").textContent, /100/);
+  assert.equal(full.playlists.getAll().length, 100);
+});

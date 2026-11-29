@@ -135,6 +135,7 @@ async function setup(t, savedView) {
     handlers.ended();
   }
   return {
+    context: dom.getInternalVMContext(),
     w,
     App,
     engine,
@@ -499,4 +500,75 @@ test("compact playlist icon actions retain explicit accessible names and selecti
   el("lib-selection-cancel").click();
   assert.equal(el("btn-select").getAttribute("aria-pressed"), "false");
   assert.equal(loads.length, before);
+});
+
+test("real song menu opens a playlist chooser or the existing queue removal confirmation", async (t) => {
+  const { w, App, el, loads, context } = await setup(t);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/playlists.js"), "utf8"), context);
+  w.SB.playlists.init(App);
+  const before = loads.length;
+  removeButton(w, 1).click();
+  assert.equal(el("playlist-dialog").open, true);
+  assert.equal(el("remove-dialog").open, false);
+  [...el("playlist-body").querySelectorAll("button")].find(b => b.textContent === "Add to playlist").click();
+  assert.equal(el("playlist-dialog-title").textContent, "Add to playlist");
+  assert.equal(loads.length, before);
+  el("playlist-dialog-close").click();
+  removeButton(w, 1).click();
+  [...el("playlist-body").querySelectorAll("button")].find(b => b.textContent === "Remove from queue").click();
+  assert.equal(el("remove-dialog").open, true);
+  assert.equal(App.state.queue.length, 4);
+  el("remove-cancel").click();
+});
+
+test("playing a saved playlist preserves the main queue and traverses its own order", async (t) => {
+  const { App, el, engine } = await setup(t);
+  const original = App.state.queue.slice();
+  App.playSavedPlaylist([original[2], original[0]], 0, "My mix");
+  assert.equal(App.state.queue.length, 4);
+  assert.equal(engine.currentId, original[2].id);
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [2, 0]);
+  App.nextTrack();
+  assert.equal(engine.currentId, original[0].id);
+  assert.equal(el("playlist-playback").hidden, false);
+  const current = App.state.currentIndex;
+  el("playlist-playback-end").click();
+  assert.equal(App.getPlaybackIndices().length, 4);
+  assert.equal(App.state.currentIndex, current);
+});
+
+test("playlist playback adds missing songs once, preserves main history, and clears scope when its queue is cleared", async (t) => {
+  const { App, el, w, engine } = await setup(t);
+  const track = { id: "dQw4w9WgXcQ", title: "Saved only", artist: "Singer" };
+  App.state.shuffleBag = [App.state.queue[1].id];
+  App.state.playHistory = [App.state.queue[2].id];
+  const history = Array.from(App.state.playHistory);
+  App.playSavedPlaylist([track, App.state.queue[0]], 0, "Saved");
+  assert.equal(App.state.queue.length, 5);
+  assert.equal(engine.currentId, track.id);
+  App.nextTrack();
+  assert.deepEqual(Array.from(App.state.playHistory), history);
+  App.playSavedPlaylist([track], 0, "Saved");
+  assert.equal(App.state.queue.length, 5);
+  el("btn-clear").click(); el("remove-confirm").click();
+  assert.equal(App.state.queue.length, 0);
+  assert.equal(el("playlist-playback").hidden, true);
+  App.state.queue.push(track); App.renderAll();
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0]);
+});
+
+test("full queue rejects missing playlist songs atomically; Search exits a playlist playback scope", async (t) => {
+  const { App, el, w } = await setup(t);
+  const original = App.state.queue.slice();
+  App.playSavedPlaylist([original[2], original[0]], 0, "Subset");
+  w.document.querySelector('.nav-item[data-view="search"]').click();
+  assert.equal(el("playlist-playback").hidden, true);
+  assert.equal(App.getPlaybackIndices().length, 4);
+  App.state.queue = Array.from({ length: 500 }, (_, i) => ({ id: `a${String(i).padStart(10, "0")}`, title: "Song", artist: "Artist" }));
+  App.state.currentIndex = 0;
+  App.renderAll();
+  App.playSavedPlaylist([original[0]], 0, "Needs room");
+  assert.equal(App.state.queue.length, 500);
+  assert.equal(App.state.queue.some((t) => t.id === original[0].id), false);
+  assert.equal(el("playlist-playback").hidden, true);
 });

@@ -449,6 +449,15 @@ async function main() {
   const lastRow = doc.querySelectorAll("#lib-content .tr");
   const target = lastRow[lastRow.length - 1];
   target.querySelector(".actions .icon-btn").click();
+  check("song three-dot opens options without deleting", $("playlist-dialog").open && window.App.state.queue.length === 5);
+  [...$("playlist-body").querySelectorAll("button")].find((b) => b.textContent === "Add to playlist").click();
+  $("playlist-name").value = "Smoke favorites";
+  $("playlist-name").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+  check("create playlist with this song", window.SB.playlists.getAll()[0]?.tracks.length === 1);
+  check("playlist save is persisted", !!window.localStorage.getItem("spotibai:playlists"));
+  check("saving song preserves playback queue", window.App.state.queue.length === 5);
+  doc.querySelectorAll("#lib-content .tr")[4].querySelector(".song-more").click();
+  [...$("playlist-body").querySelectorAll("button")].find((b) => b.textContent === "Remove from queue").click();
   check("remove asks for confirmation", $("remove-dialog").open && window.App.state.queue.length === 5);
   $("remove-confirm").click();
   await sleep(20);
@@ -494,6 +503,7 @@ async function main() {
   $("remove-confirm").click();
   await sleep(20);
   check("queue empty", window.App.state.queue.length === 0);
+  check("saved playlist survives queue removal and clear", window.SB.playlists.getAll()[0]?.tracks.length === 1);
   check("library collage clears with queue", $("lib-hero-mosaic").children.length === 0);
   check("collage clears with queue", $("hero-mosaic").children.length === 0);
   check("floating player clears with queue", $("mini-play").disabled && $("mini-title").textContent === "Nothing playing");

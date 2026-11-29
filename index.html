@@ -442,6 +442,11 @@
               </div>
             </div>
 
+            <section class="user-playlists" aria-labelledby="playlist-library-title">
+              <div class="playlist-library-head"><h2 id="playlist-library-title">Your playlists</h2><button id="playlist-create" class="pill-btn ghost compact" type="button">+ Create playlist</button></div>
+              <div id="playlist-list" class="playlist-list"></div>
+              <p id="playlist-playback" hidden><span id="playlist-playback-name"></span> <button id="playlist-playback-end" type="button">Use full queue</button></p>
+            </section>
             <div class="lib-selection" id="lib-selection" role="group" aria-label="Bulk song removal" hidden>
               <label><input id="lib-select-all" type="checkbox" /> Select shown</label>
               <span id="lib-selection-count" role="status" aria-live="polite">0 selected</span>
@@ -982,6 +987,13 @@
       </div>
     </div>
 
+    <dialog id="playlist-dialog" class="playlist-dialog" aria-labelledby="playlist-dialog-title" aria-describedby="playlist-description">
+      <header><h2 id="playlist-dialog-title">Playlists</h2><button id="playlist-dialog-close" class="icon-btn" type="button" aria-label="Close playlist dialog">✕</button></header>
+      <p id="playlist-description"></p>
+      <div id="playlist-body"></div>
+      <p id="playlist-status" role="status" aria-live="polite"></p>
+    </dialog>
+
     <dialog class="remove-dialog" id="remove-dialog" aria-labelledby="remove-dialog-title" aria-describedby="remove-dialog-description">
       <h2 id="remove-dialog-title">Remove song?</h2>
       <p id="remove-dialog-description"></p>
@@ -1208,6 +1220,7 @@
     <script src="js/lyrics.js"></script>
     <script src="js/visuals.js"></script>
     <script src="js/pip.js"></script>
+    <script src="js/playlists.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

@@ -85,6 +85,21 @@ installs as a PWA.
   Every icon action keeps an accessible label and tooltip.
   The plain list option is removed; an old saved list preference safely becomes
   thumbnail view, while saved grid choices remain unchanged.
+- **Your own playlists** — in Library, choose **Create playlist**, or use a song's
+  **three-dot options → Add to playlist**. The picker lists saved playlists and
+  lets you **Create & add song** in one step. Duplicate songs are prevented.
+  Playlists store independent song snapshots locally on this device/browser
+  (not cloud-synced); removing a queue song does not remove it from playlists.
+  Open a playlist card to play it, remove a song, or delete the playlist, with
+  confirmation for removals. **Play playlist** keeps your main queue and adds
+  only missing songs, then next/previous/shuffle follow the playlist's saved
+  order/scope. Choose **Use full queue**, select a queue song, or enter Search
+  to leave that playback scope. Editing/deleting a playlist does not interrupt
+  an already-playing snapshot. Playlists persist on reload; active playback
+  scope does not. Up to 100 playlists, 500 songs each, and 80-character names;
+  storage/quota errors are shown rather than pretending the save succeeded.
+  Clearing site data removes these local playlists. A full 500-song queue must
+  have space available before songs missing from a playlist can be played.
 - **Now-playing bar** — art, transport, seek, shuffle, repeat, volume,
   queue & lyrics panel toggles
 - **Right panel** — “Now playing” queue and full **synced lyrics** view
