@@ -1,0 +1,33 @@
+name: GitHub Pages status
+
+# FYI only: reports whether Pages is enabled and how it will deploy.
+# Creating the Pages site itself requires a token other than
+# GITHUB_TOKEN (Pages write / admin) — see actions/configure-pages
+# `enablement` docs — so first-time enablement is a one-click repo
+# setting. This workflow never fails.
+
+on:
+  push:
+    branches:
+      - arena/ccf471b0-spotibai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report Pages status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if out=$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null); then
+            echo "Pages is enabled ✓"
+            echo "$out"
+            echo "$out" | jq -r '"Deploying: \(.source.branch) \(.source.path) — \(.html_url)"'
+          else
+            echo "::notice title=GitHub Pages::Not enabled yet. Repo Settings → Pages → 'Deploy from a branch' → ${GITHUB_REF_NAME} / (root). The site then builds automatically from every push to this branch."
+          fi
