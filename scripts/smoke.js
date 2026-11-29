@@ -296,6 +296,30 @@ async function main() {
   check("compact lyric click seeks shared engine", mock.time === 0);
   window.fetch = offlineFetch;
 
+  // Adopt the actual player into a second document, exercising the real app
+  // render/transport hooks while its DOM is outside the source tab.
+  const pipDom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
+    url: ORIGIN + "/", pretendToBeVisual: true,
+  });
+  const pipWindow = pipDom.window;
+  pipWindow.closed = false;
+  const disposePip = pipWindow.close.bind(pipWindow);
+  pipWindow.close = () => {
+    if (pipWindow.closed) return;
+    pipWindow.closed = true;
+    pipWindow.dispatchEvent(new pipWindow.Event("pagehide"));
+    disposePip();
+  };
+  window.documentPictureInPicture = { requestWindow: async () => pipWindow };
+  await window.SB.pip.open();
+  check("external Document PiP adopts player", !$("mini-player") && !!pipWindow.document.getElementById("mini-player"));
+  pipWindow.document.getElementById("mini-next").click();
+  check("external next controls real queue", mock.videoId === "OPf0YbXqDm0" && pipWindow.document.getElementById("mini-title").textContent === "Uptown Funk");
+  pipWindow.document.getElementById("mini-prev").click();
+  check("external previous controls real queue", mock.videoId === "UqyT8IEBkvY");
+  pipWindow.close();
+  check("closing external PiP restores player", !!$("mini-player") && !window.SB.pip.isOpen());
+
 
   $("ctl-next").click();
   await sleep(20);

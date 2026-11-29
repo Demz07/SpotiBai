@@ -75,7 +75,11 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function isActive() {
-    return App && (App.isLyricsViewVisible() || (SB.visuals && SB.visuals.isOpen()));
+    return App && (
+      App.isLyricsViewVisible() ||
+      (SB.visuals && SB.visuals.isOpen()) ||
+      (SB.pip && SB.pip.isOpen())
+    );
   }
 
   function offsetFor(id) {

@@ -1,0 +1,373 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { JSDOM } = require("jsdom");
+const core = require("../js/player-core.js");
+const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+const sources = ["visuals", "pip"].map((name) =>
+  fs.readFileSync(path.join(__dirname, `../js/${name}.js`), "utf8"),
+);
+
+function setup(
+  t,
+  { kind = "document", width = 1440, reject, deferred, secure = true } = {},
+) {
+  const dom = new JSDOM(html, {
+    url: "https://spotibai.test/",
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+  });
+  const w = dom.window;
+  const windows = [];
+  const timers = new Map();
+  const calls = [];
+  const drawn = [];
+  let timerId = 0;
+  const installTimers = (win) => {
+    win.setInterval = (fn) => {
+      const id = ++timerId;
+      timers.set(id, { fn, win });
+      return id;
+    };
+    win.clearInterval = (id) => timers.delete(id);
+  };
+  installTimers(w);
+  w.innerWidth = width;
+  Object.defineProperty(w, "isSecureContext", { value: secure });
+  w.matchMedia = () => ({ matches: false, addEventListener() {} });
+  w.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  w.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const clock = { current: 12, duration: 180 };
+  const track = { id: "UqyT8IEBkvY", title: "Test song", artist: "Artist" };
+  let snapshot = {
+    key: "first",
+    trackId: track.id,
+    status: "ok",
+    synced: true,
+    offset: 0,
+    lead: 0,
+    lines: [
+      { time: 0, text: "First lyric" },
+      { time: 10, text: "Current lyric" },
+      { time: 20, text: "Next lyric" },
+    ],
+  };
+  const App = {
+    state: { queue: [track], currentIndex: 0, isPlaying: true, view: "home" },
+    displayCase: (s) => s,
+    times: () => clock,
+    togglePlay: () => calls.push("toggle"),
+    nextTrack: () => calls.push("next"),
+    prevTrack: () => calls.push("prev"),
+    seekToSeconds: (sec) => calls.push(["seek", sec]),
+  };
+  w.PlayerCore = core;
+  w.SB = {
+    art: {
+      makeImg(item) {
+        const img = w.document.createElement("img");
+        if (item) img.dataset.trackId = item.id;
+        return img;
+      },
+      officialArtFor: () => null,
+      youtubeThumb: (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    },
+    lyrics: {
+      snapshot: () => snapshot,
+      refreshForCurrent: () => calls.push("lyrics"),
+      updateHighlight: () => {},
+    },
+    engine: {
+      play: () => calls.push("engine-play"),
+      pause: () => calls.push("engine-pause"),
+    },
+  };
+  let requested = 0;
+  if (kind === "document") {
+    w.documentPictureInPicture = {
+      requestWindow: async () => {
+        ++requested;
+        if (reject) throw reject;
+        if (deferred) await deferred;
+        const pipDom = new JSDOM(
+          "<!doctype html><html><head></head><body></body></html>",
+          { url: "https://spotibai.test/", pretendToBeVisual: true },
+        );
+        const win = pipDom.window;
+        win.closed = false;
+        installTimers(win);
+        const dispose = win.close.bind(win);
+        win.close = () => {
+          if (win.closed) return;
+          win.closed = true;
+          win.dispatchEvent(new win.Event("pagehide"));
+          dispose();
+        };
+        windows.push(win);
+        return win;
+      },
+    };
+  }
+  let stopped = 0;
+  let captures = 0;
+  let nativeRequests = 0;
+  if (["video", "webkit"].includes(kind)) {
+    const ctx = new Proxy(
+      {},
+      {
+        get(obj, key) {
+          if (key in obj) return obj[key];
+          if (key === "measureText")
+            return (text) => ({ width: text.length * 8 });
+          if (key === "fillText") return (text) => drawn.push(text);
+          return () => {};
+        },
+      },
+    );
+    w.HTMLCanvasElement.prototype.getContext = () => ctx;
+    w.HTMLCanvasElement.prototype.captureStream = () => {
+      captures++;
+      return { getTracks: () => [{ stop: () => stopped++ }] };
+    };
+    Object.defineProperty(w.HTMLMediaElement.prototype, "paused", {
+      configurable: true,
+      get() {
+        return this._paused !== false;
+      },
+    });
+    w.HTMLMediaElement.prototype.play = async function () {
+      this._paused = false;
+      this.dispatchEvent(new w.Event("play"));
+    };
+    w.HTMLMediaElement.prototype.pause = function () {
+      this._paused = true;
+      this.dispatchEvent(new w.Event("pause"));
+    };
+    if (kind === "video") {
+      w.document.pictureInPictureEnabled = true;
+      w.HTMLVideoElement.prototype.requestPictureInPicture = async function () {
+        nativeRequests++;
+        if (reject) throw reject;
+        w.document.pictureInPictureElement = this;
+        return {};
+      };
+      w.document.exitPictureInPicture = async () => {
+        const target = w.document.pictureInPictureElement;
+        w.document.pictureInPictureElement = null;
+        target.dispatchEvent(new w.Event("leavepictureinpicture"));
+      };
+    } else {
+      w.HTMLVideoElement.prototype.webkitSetPresentationMode = function (mode) {
+        nativeRequests++;
+        this.webkitPresentationMode = mode;
+        this.dispatchEvent(new w.Event("webkitpresentationmodechanged"));
+      };
+    }
+  }
+  for (const source of sources)
+    vm.runInContext(source, dom.getInternalVMContext());
+  w.SB.visuals.init(App);
+  w.SB.pip.init(App);
+  w.SB.visuals.renderPlayer();
+  t.after(async () => {
+    await w.SB.pip.close();
+    for (const win of windows) win.close();
+    dom.window.close();
+  });
+  return {
+    w,
+    App,
+    clock,
+    calls,
+    drawn,
+    windows,
+    timers,
+    pip: w.SB.pip,
+    el: (id) => w.document.getElementById(id),
+    snapshot(value) {
+      snapshot = { ...snapshot, ...value };
+    },
+    metrics: () => ({ requested, stopped, captures, nativeRequests }),
+    tick() {
+      for (const timer of [...timers.values()]) timer.fn();
+    },
+  };
+}
+
+test("Document PiP adopts the real controls and restores their DOM and listeners", async (t) => {
+  const { w, pip, el, windows, calls, timers, metrics } = setup(t);
+  const original = el("mini-player");
+  await pip.open();
+  const win = windows[0];
+  assert.equal(pip.isDocumentOpen(), true);
+  assert.equal(el("mini-player"), null);
+  assert.equal(win.document.getElementById("mini-player"), original);
+  assert.equal(
+    win.document.querySelector('link[href$="css/styles.css"]').href,
+    "https://spotibai.test/css/styles.css",
+  );
+  win.document.getElementById("mini-play").click();
+  win.document.getElementById("mini-next").click();
+  assert.deepEqual(calls.slice(-2), ["toggle", "next"]);
+  const square = win.document.querySelector('[data-mini-art="square"]');
+  square.click();
+  assert.equal(original.dataset.art, "square");
+  assert.equal(square.getAttribute("aria-pressed"), "true");
+  assert.equal(
+    [...timers.values()][0].win,
+    win,
+    "background updates belong to the visible PiP window",
+  );
+  win.close();
+  assert.equal(pip.isOpen(), false);
+  assert.equal(el("mini-player"), original);
+  assert.equal(original.hidden, false);
+  assert.equal(timers.size, 0);
+  el("mini-prev").click();
+  assert.equal(calls.at(-1), "prev");
+  await pip.open();
+  windows[1].document.getElementById("mini-close").click();
+  assert.equal(pip.isOpen(), false);
+  assert.equal(el("mini-player"), original);
+  assert.equal(metrics().requested, 2);
+});
+
+test("Document PiP works at phone widths and updates lyrics when the source tab is hidden", async (t) => {
+  const { w, App, pip, el, windows, clock, tick } = setup(t, { width: 390 });
+  assert.equal(el("mini-player").hidden, true);
+  await pip.open();
+  const doc = windows[0].document;
+  assert.equal(w.SB.visuals.isOpen(), true);
+  Object.defineProperty(w.document, "hidden", { value: true });
+  clock.current = 24;
+  tick();
+  assert.equal(
+    doc.querySelector("#mini-lyrics .active").textContent,
+    "Next lyric",
+  );
+  assert.equal(doc.getElementById("mini-current").textContent, "00:24");
+  App.state.isPlaying = false;
+  w.SB.visuals.renderPlayer();
+  assert.equal(
+    doc.getElementById("mini-play").getAttribute("aria-label"),
+    "Play",
+  );
+  await pip.close();
+  assert.equal(
+    el("mini-player").hidden,
+    true,
+    "phone does not inherit a desktop-only in-page panel",
+  );
+});
+
+test("permission failure leaves the in-page player usable and exposes an explanation", async (t) => {
+  const { pip, el, metrics, timers } = setup(t, {
+    reject: { name: "NotAllowedError" },
+  });
+  const original = el("mini-player");
+  await pip.open();
+  assert.equal(pip.isOpen(), false);
+  assert.equal(el("mini-player"), original);
+  assert.equal(el("pip-error").hidden, false);
+  assert.match(el("pip-error").textContent, /browser blocked/);
+  assert.equal(el("pip-dialog").open, true);
+  assert.equal(metrics().requested, 1);
+  assert.equal(timers.size, 0);
+});
+
+test("only one request opens and a cancelled pending request closes its late window", async (t) => {
+  let resolve;
+  const deferred = new Promise((done) => {
+    resolve = done;
+  });
+  const { pip, windows, metrics, el } = setup(t, { deferred });
+  const opening = pip.open();
+  await pip.open();
+  assert.equal(metrics().requested, 1);
+  await pip.close();
+  resolve();
+  await opening;
+  assert.equal(pip.isOpen(), false);
+  assert.equal(windows[0].closed, true);
+  assert.ok(el("mini-player"));
+});
+
+test("unsupported and insecure browsers show guidance instead of faking an external window", async (t) => {
+  for (const secure of [true, false]) {
+    const { pip, el } = setup(t, { kind: "none", width: 390, secure });
+    el("bn-pip").click();
+    assert.equal(el("pip-dialog").open, true);
+    assert.equal(el("pip-start").disabled, true);
+    assert.equal(pip.capabilities(), secure ? "unsupported" : "insecure");
+    assert.match(
+      el("pip-support").textContent,
+      secure ? /does not expose/ : /HTTPS/,
+    );
+    await pip.open();
+    assert.equal(pip.isOpen(), false);
+  }
+});
+
+test("native video PiP on phone/tablet widths renders lyrics and releases all tracks", async (t) => {
+  for (const width of [390, 820]) {
+    const { w, pip, App, calls, drawn, tick, metrics, el, timers } = setup(t, {
+      kind: "video",
+      width,
+    });
+    assert.equal(pip.capabilities(), "video");
+    await pip.open();
+    const video = w.document.querySelector(".pip-video-source");
+    assert.ok(video);
+    assert.equal(video.muted, true, "the canvas is not a second audio player");
+    assert.equal(pip.isOpen(), true);
+    assert.equal(pip.isDocumentOpen(), false);
+    assert.ok(drawn.includes("Test song"));
+    assert.ok(drawn.includes("Current lyric"));
+    video.pause();
+    assert.equal(calls.at(-1), "engine-pause");
+    App.state.isPlaying = false;
+    await video.play();
+    assert.equal(calls.at(-1), "engine-play");
+    el("pip-art").value = "hidden";
+    el("pip-art").dispatchEvent(new w.Event("change"));
+    tick();
+    assert.equal(w.SB.visuals.getMode(), "hidden");
+    await pip.close();
+    assert.equal(metrics().stopped, 1);
+    assert.equal(w.document.querySelector(".pip-video-source"), null);
+    assert.equal(timers.size, 0);
+  }
+});
+
+test("video PiP request rejection cleans up capture resources and never reports success", async (t) => {
+  const { pip, metrics, el, timers, w } = setup(t, {
+    kind: "video",
+    reject: { name: "NotSupportedError" },
+  });
+  await pip.open();
+  assert.equal(pip.isOpen(), false);
+  assert.equal(metrics().captures, 1);
+  assert.equal(metrics().stopped, 1);
+  assert.equal(w.document.querySelector(".pip-video-source"), null);
+  assert.equal(timers.size, 0);
+  assert.equal(el("pip-error").hidden, false);
+});
+
+test("WebKit presentation-mode fallback and source-tab shutdown clean up", async (t) => {
+  const { w, pip, metrics, timers } = setup(t, { kind: "webkit", width: 820 });
+  assert.equal(pip.capabilities(), "webkit");
+  await pip.open();
+  assert.equal(pip.isOpen(), true);
+  assert.equal(metrics().nativeRequests, 1);
+  w.dispatchEvent(new w.Event("pagehide"));
+  await Promise.resolve();
+  assert.equal(pip.isOpen(), false);
+  assert.equal(metrics().stopped, 1);
+  assert.equal(timers.size, 0);
+});

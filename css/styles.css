@@ -3457,3 +3457,105 @@ html.vt-on .view.active {
     transition: none;
   }
 }
+
+/* Browser-managed floating windows are launched on every screen size. */
+.bottom-nav {
+  grid-template-columns: repeat(5, 1fr);
+}
+.mini-header {
+  gap: 6px;
+}
+.mini-drag {
+  margin-right: auto;
+}
+.mini-popout {
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff12;
+  color: #d9f9e3;
+  width: 28px;
+  height: 28px;
+}
+.mini-popout:hover {
+  background: #ffffff26;
+}
+.pip-dialog {
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  background: #181e1a;
+  color: var(--text);
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 24px 80px #000a;
+}
+.pip-dialog::backdrop {
+  background: #000a;
+  backdrop-filter: blur(5px);
+}
+.pip-dialog h2 {
+  font-size: 23px;
+  margin-bottom: 12px;
+}
+.pip-dialog p {
+  color: #bbc8bf;
+  line-height: 1.6;
+  margin-bottom: 16px;
+}
+.pip-dialog label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.pip-dialog select {
+  width: 100%;
+  padding: 11px;
+  background: #27362c;
+  color: white;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font: inherit;
+}
+.pip-dialog .pip-limits {
+  font-size: 12px;
+}
+.pip-dialog #pip-error {
+  color: #ffb7a7;
+  font-size: 13px;
+}
+.pip-dialog-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.pip-dialog button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pip-video-source {
+  position: fixed;
+  left: -10px;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .np-right .pip-launch {
+    display: none;
+  }
+}
+.pip-dialog {
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  z-index: 250;
+}
+.pip-dialog:not([open]) {
+  display: none;
+}
