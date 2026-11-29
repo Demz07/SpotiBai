@@ -172,6 +172,19 @@ async function main() {
   check("demo queue rendered (4 rows)", doc.querySelectorAll("#home-table .tr").length === 4);
   check("hero visible", !$("hero-card").hidden);
   check("counts show 4 songs", $("hero-sub").textContent === "4 songs");
+  check("hero uses queue collage", doc.querySelectorAll("#hero-mosaic .hero-tile").length === 4);
+  check("desktop floating player shown", !$("mini-player").hidden);
+  check("mini-player shows current track", $("mini-title").textContent === "24K Magic");
+  doc.querySelector('[data-mini-art="square"]').click();
+  check("square artwork selected", $("mini-player").dataset.art === "square");
+  doc.querySelector('[data-mini-art="hidden"]').click();
+  check("artwork can be hidden", $("mini-player").dataset.art === "hidden");
+  doc.querySelector('[data-mini-art="vinyl"]').click();
+  $("mini-close").click();
+  check("floating player closes", $("mini-player").hidden);
+  $("ctl-mini").click();
+  check("floating player reopens", !$("mini-player").hidden);
+
 
   /* ---- engine ready (manual: API script is stubbed) ---- */
   window.onYouTubeIframeAPIReady();
@@ -260,6 +273,29 @@ async function main() {
   await sleep(60);
   check("progress reflects time", $("np-cur").textContent === "1:05", `got ${$("np-cur").textContent}`);
   check("duration shown", $("np-total").textContent === "3:36", `got ${$("np-total").textContent}`);
+  check("mini-player tracks progress", $("mini-current").textContent === "01:05");
+  $("mini-play").click();
+  check("floating player pauses shared engine", !window.App.state.isPlaying && $("mini-play").getAttribute("aria-label") === "Play");
+  $("mini-play").click();
+  check("floating player resumes shared engine", window.App.state.isPlaying && $("mini-player").classList.contains("playing"));
+
+  // Lyrics must work with the sidebar closed, using the same LRCLIB service.
+  const offlineFetch = window.fetch;
+  window.fetch = (url) => String(url).includes("lrclib.net")
+    ? Promise.resolve({ ok: true, status: 200, json: async () => [{
+        id: 1, trackName: "24K Magic", artistName: "Bruno Mars", duration: 216,
+        syncedLyrics: "[00:00.00]First lyric\n[01:00.00]Second lyric\n[02:00.00]Last lyric",
+      }] })
+    : offlineFetch(url);
+  await window.SB.lyrics.refreshForCurrent(true);
+  await sleep(40);
+  window.SB.visuals.updateProgress();
+  check("compact lyrics load without sidebar", $("mini-lyrics-tag").textContent === "SYNCED");
+  check("compact lyrics highlight current line", $("mini-lyrics").querySelector(".active")?.textContent === "Second lyric");
+  $("mini-lyrics").querySelector("button").click();
+  check("compact lyric click seeks shared engine", mock.time === 0);
+  window.fetch = offlineFetch;
+
 
   $("ctl-next").click();
   await sleep(20);
@@ -335,6 +371,8 @@ async function main() {
   $("btn-clear").click();
   await sleep(20);
   check("queue empty", window.App.state.queue.length === 0);
+  check("collage clears with queue", $("hero-mosaic").children.length === 0);
+  check("floating player clears with queue", $("mini-play").disabled && $("mini-title").textContent === "Nothing playing");
   doc.querySelector('.nav-item[data-view="home"]').click();
   check("empty hero shown", $("empty-hero").hidden === false && $("hero-card").hidden === true);
 

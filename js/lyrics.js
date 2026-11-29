@@ -75,7 +75,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function isActive() {
-    return App && App.isLyricsViewVisible();
+    return App && (App.isLyricsViewVisible() || (SB.visuals && SB.visuals.isOpen()));
   }
 
   function offsetFor(id) {
@@ -404,6 +404,7 @@
 
   /* ---------------- render ---------------- */
   function render() {
+    if (SB.visuals) SB.visuals.updateLyrics();
     const container = el("lyr-lines");
     const tag = el("lyr-tag");
     const sync = el("lyr-sync");
@@ -731,6 +732,10 @@
       }
     }
 
+    // The mini-player has its own compact lyric view. Do not scroll or focus
+    // the hidden sidebar just because compact lyrics are active.
+    if (!App.isLyricsViewVisible()) return;
+
     const userScrolling = Date.now() < lyricsUserScrollUntil;
     if (!lyricsState.synced) {
       // Plain lyrics: scroll along with the song.
@@ -812,7 +817,7 @@
     if (!isActive()) return;
     const track = App.state.queue[App.state.currentIndex];
     updateHeader(track);
-    if (lyricsState.status === "waiting" || !track) refreshForCurrent();
+    if (!track || trackKey(track) !== lyricsState.key) refreshForCurrent();
   }
 
   /* Called when the lyrics tab becomes visible. */
@@ -886,6 +891,16 @@
     onHidden,
     updateHighlight,
     refreshForCurrent,
+    // Shared read-only view for the mini-player; requests/cache/offsets stay here.
+    snapshot: () => ({
+      key: lyricsState.key,
+      trackId: lyricsState.trackId,
+      status: lyricsState.status,
+      synced: !!lyricsState.synced,
+      lines: lyricsState.lines || [],
+      offset: offsetFor(lyricsState.trackId),
+      lead: LYRICS_LEAD,
+    }),
     isTapSync: () => lyricsTapSync,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

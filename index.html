@@ -199,11 +199,8 @@
 
               <div class="hero-card" id="hero-card">
                 <div class="hero-art" id="hero-art" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path
-                      d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"
-                    />
-                  </svg>
+                  <div class="hero-mosaic" id="hero-mosaic"></div>
+                  <span class="hero-art-shine"></span>
                 </div>
                 <div class="hero-meta">
                   <span class="hero-kicker">Playlist</span>
@@ -706,6 +703,19 @@
 
       <div class="np-right">
         <button
+          class="ctl-btn desktop-only"
+          id="ctl-mini"
+          type="button"
+          title="Floating player"
+          aria-label="Open floating player"
+          aria-controls="mini-player"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 4h18v16H3V4zm2 2v12h14V6H5zm6 5h6v5h-6v-5z" />
+          </svg>
+        </button>
+        <button
           class="ctl-btn"
           id="ctl-lyrics"
           type="button"
@@ -892,6 +902,105 @@
       </div>
     </div>
 
+    <!-- Desktop mini-player: stays inside this browser tab, no second audio source. -->
+    <section
+      class="mini-player"
+      id="mini-player"
+      aria-label="Floating music player"
+      data-art="vinyl"
+      hidden
+    >
+      <header class="mini-header">
+        <button
+          class="mini-drag"
+          id="mini-drag"
+          type="button"
+          aria-label="Move player with arrow keys or drag"
+          title="Drag to move · arrow keys to reposition"
+        >
+          <span aria-hidden="true">⠿</span> NOW SPINNING
+        </button>
+        <button
+          class="mini-close"
+          id="mini-close"
+          type="button"
+          aria-label="Close floating player"
+        >
+          ✕
+        </button>
+      </header>
+      <div class="mini-body">
+        <div class="mini-art-wrap" aria-hidden="true">
+          <div class="mini-record">
+            <img id="mini-art" alt="" /><span class="mini-spindle"></span>
+          </div>
+        </div>
+        <p class="mini-eyebrow">FROM YOUR QUEUE</p>
+        <h2 id="mini-title">Nothing playing</h2>
+        <p id="mini-artist">Add songs to start</p>
+        <div
+          class="mini-art-options"
+          role="group"
+          aria-label="Player artwork style"
+        >
+          <button type="button" data-mini-art="vinyl" aria-pressed="true">
+            Vinyl
+          </button>
+          <button type="button" data-mini-art="square" aria-pressed="false">
+            Square
+          </button>
+          <button type="button" data-mini-art="hidden" aria-pressed="false">
+            Hidden
+          </button>
+        </div>
+        <div class="mini-progress">
+          <input
+            id="mini-seek"
+            type="range"
+            min="0"
+            max="1000"
+            value="0"
+            step="1"
+            aria-label="Seek floating player"
+          />
+          <div class="mini-times">
+            <span id="mini-current">0:00</span><span id="mini-duration">0:00</span>
+          </div>
+        </div>
+        <div class="mini-controls">
+          <button id="mini-prev" type="button" aria-label="Previous track">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6h2v12H6zm12 0v12l-8.5-6z" />
+            </svg>
+          </button>
+          <button class="mini-play" id="mini-play" type="button" aria-label="Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <button id="mini-next" type="button" aria-label="Next track">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6h-2v12h2zM6 6l8.5 6L6 18z" />
+            </svg>
+          </button>
+        </div>
+        <div class="mini-lyrics-head">
+          <span>LYRICS</span
+          ><button id="mini-retry" type="button" hidden>Retry</button
+          ><span id="mini-lyrics-tag"></span>
+        </div>
+        <div
+          class="mini-lyrics"
+          id="mini-lyrics"
+          tabindex="0"
+          role="region"
+          aria-label="Song lyrics"
+        >
+          <p>Play a song to see its lyrics.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- ================================ TOAST ============================= -->
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -906,6 +1015,7 @@
     <script src="js/engine.js"></script>
     <script src="js/importer.js"></script>
     <script src="js/lyrics.js"></script>
+    <script src="js/visuals.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

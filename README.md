@@ -13,7 +13,16 @@ installs as a PWA.
 
 ### UI (Spotify replica)
 - **Left sidebar** — Home / Search / Your Library, your queue, “Add songs”
-- **Home** — greeting hero, queue cards, quick-pick table, empty-state CTA
+- **Home** — greeting hero with a live queue-art collage, queue cards,
+  quick-pick table, empty-state CTA. The collage crossfades through the whole
+  queue and pauses when the tab/Home view is hidden or reduced motion is enabled
+- **Desktop floating player** — a draggable in-page mini-player (desktop widths
+  ≥1000px), with shared play/pause, previous/next, seeking and synced/plain
+  lyrics. Choose spinning **Vinyl**, **Square**, or **Hidden** artwork. Click
+  a synced lyric to seek; drag the header or focus it and use arrow keys to move.
+  Close with ×/Escape and reopen with the floating-player icon in the bottom bar.
+  Artwork style, visibility and position are saved on this device. This stays
+  inside the browser tab; it is not an OS-level always-on-top window
 - **Search** — instant filter across your queue with highlighted matches,
   Enter plays the first result
 - **Your Library** — playlist hero header, list / compact / grid views,
@@ -71,8 +80,8 @@ player — `file://` won’t do).
 ## 🧪 Tests
 
 ```bash
-npm test           # 59 unit tests for the pure core logic (node --test)
-npm install        # once, for the dev dependency…
+npm install        # once, for the jsdom dev dependency
+npm test           # core, engine and visual/mini-player regression tests
 npm run smoke      # headless jsdom smoke test of boot/play/import flows
 ```
 
@@ -92,10 +101,11 @@ js/engine.js          YouTube IFrame engine + stall watchdog + playlist probe
 js/importer.js        Bulk import, oEmbed checks, progress panel, unpacking
 js/lyrics.js          LRCLIB search, sync, karaoke/focus views, offsets
 js/art.js             iTunes/Deezer official cover lookup + cache
+js/visuals.js         Animated queue collage + desktop floating player
 js/app.js             State, transport, views rendering, wiring, SW registration
 scripts/smoke.js      Headless smoke test (mocked YT API)
 scripts/make-icons.js Regenerates icons/*.png in pure Node (no dependencies)
-tests/                Unit tests for player-core.js
+tests/                Core, playback engine and visual/mini-player tests
 ```
 
 ## 🌐 Deploy (GitHub Pages)
