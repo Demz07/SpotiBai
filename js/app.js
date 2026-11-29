@@ -59,6 +59,8 @@
   let pendingRemoval = null;
   let removalFocus = null;
   let sharingQueue = false;
+  let playlistPlaybackIds = null;
+  let playlistShuffleBag = [], playlistPlayHistory = [];
   let pendingPlay = false; // play requested before the YT engine was ready
   let vtToken = 0; // guards View Transition 'vt-on' cleanup across rapid navigations
 
@@ -204,10 +206,24 @@
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
   const SVG_ROW_PAUSE =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
-  const SVG_REMOVE =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
   const SVG_NOTE =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>';
+
+  function songMenuButton(track) {
+    const button = document.createElement("button");
+    button.className = "icon-btn song-more";
+    button.type = "button";
+    button.title = "Song options";
+    button.setAttribute("aria-label", `Options for ${displayCase(track.title)}`);
+    button.setAttribute("aria-haspopup", "dialog");
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+    button.onclick = (e) => {
+      e.stopPropagation();
+      if (SB.playlists) SB.playlists.openSong(track, { remove: () => requestRemoval([track]) });
+      else requestRemoval([track]); // Isolated shell harness / module load failure.
+    };
+    return button;
+  }
 
   function buildTableHead() {
     const head = document.createElement("div");
@@ -320,17 +336,7 @@
       warn.title = "This song can't play — click the row to retry";
       actions.appendChild(warn);
     }
-    const del = document.createElement("button");
-    del.className = "icon-btn";
-    del.type = "button";
-    del.title = "Remove from queue";
-    del.setAttribute("aria-label", "Remove from queue");
-    del.innerHTML = SVG_REMOVE;
-    del.onclick = (e) => {
-      e.stopPropagation();
-      requestRemoval([track]);
-    };
-    actions.appendChild(del);
+    actions.appendChild(songMenuButton(track));
 
     row.append(idxCell, titleCell, artistCell, actions);
     return row;
@@ -571,17 +577,7 @@
 
     row.append(bars, art, ph, meta);
     if (!current) {
-      const del = document.createElement("button");
-      del.className = "icon-btn";
-      del.type = "button";
-      del.title = "Remove from queue";
-      del.setAttribute("aria-label", "Remove from queue");
-      del.innerHTML = SVG_REMOVE;
-      del.onclick = (e) => {
-        e.stopPropagation();
-        requestRemoval([track]);
-      };
-      row.appendChild(del);
+      row.appendChild(songMenuButton(track));
     }
     return row;
   }
@@ -675,15 +671,17 @@
   function getPlaybackIndices() {
     return isSearchPlayback()
       ? core.filterTrackIndices(state.queue, state.searchQuery.trim())
-      : state.queue.map((_, i) => i);
+      : playlistPlaybackIds
+        ? playlistPlaybackIds.map((id) => state.queue.findIndex((t) => t.id === id)).filter((i) => i >= 0)
+        : state.queue.map((_, i) => i);
   }
 
   function playbackHistory() {
-    return isSearchPlayback() ? searchPlayHistory : state.playHistory;
+    return isSearchPlayback() ? searchPlayHistory : playlistPlaybackIds ? playlistPlayHistory : state.playHistory;
   }
 
   function playbackBag() {
-    return isSearchPlayback() ? searchShuffleBag : state.shuffleBag;
+    return isSearchPlayback() ? searchShuffleBag : playlistPlaybackIds ? playlistShuffleBag : state.shuffleBag;
   }
 
   function syncPlaybackScope() {
@@ -733,7 +731,7 @@
     options = options || {};
     if (index < 0 || index >= state.queue.length) return;
     const autoplay = options.autoplay !== false;
-    if (isSearchPlayback() && !getPlaybackIndices().includes(index)) {
+    if ((isSearchPlayback() || playlistPlaybackIds) && !getPlaybackIndices().includes(index)) {
       index = getPlaybackIndices().find((i) => !state.queue[i].failed);
       if (index === undefined) {
         stopPlayback();
@@ -770,6 +768,7 @@
   }
 
   function activateIndex(idx) {
+    endPlaylistPlayback();
     const track = state.queue[idx];
     if (!track) return;
     if (idx === state.currentIndex && SB.engine.currentId === track.id) {
@@ -778,6 +777,31 @@
     }
     if (track.failed) track.failed = false; // manual retry
     playTrack(idx);
+  }
+
+  function endPlaylistPlayback() {
+    if (!playlistPlaybackIds) return;
+    playlistPlaybackIds = null;
+    playlistShuffleBag = []; playlistPlayHistory = [];
+    $id("playlist-playback").hidden = true;
+  }
+
+  function playSavedPlaylist(tracks, index, name) {
+    const clean = core.parseSavedQueue(JSON.stringify({ tracks }))?.tracks || [];
+    if (!clean.length || !clean[index]) return;
+    const missing = clean.filter((track) => !state.queue.some((t) => t.id === track.id));
+    if (state.queue.length + missing.length > 500) { flash("QUEUE FULL — REMOVE SOME SONGS FIRST"); return; }
+    // Keep the user's main queue and save only missing songs; playback traverses
+    // this playlist snapshot in order until a queue song or Use full queue is chosen.
+    state.queue.push(...missing);
+    showView("library");
+    playlistPlaybackIds = clean.map((track) => track.id);
+    playlistShuffleBag = []; playlistPlayHistory = [];
+    $id("playlist-playback").hidden = false;
+    $id("playlist-playback-name").textContent = `Playing playlist: ${name}`;
+    const target = state.queue.findIndex((track) => track.id === clean[index].id);
+    state.queue[target].failed = false;
+    playTrack(target, { recordHistory: false });
   }
 
   function togglePlay() {
@@ -823,6 +847,7 @@
           indices.some((i) => state.queue[i].id === id && !state.queue[i].failed),
       );
       if (isSearchPlayback()) searchShuffleBag = pick.bag;
+      else if (playlistPlaybackIds) playlistShuffleBag = pick.bag;
       else state.shuffleBag = pick.bag;
       idx = pick.id ? state.queue.findIndex((t) => t.id === pick.id) : -1;
     } else if (indices.length) {
@@ -911,6 +936,7 @@
   function toggleShuffle() {
     state.isShuffle = !state.isShuffle;
     if (isSearchPlayback()) searchShuffleBag = [];
+    else if (playlistPlaybackIds) playlistShuffleBag = [];
     else state.shuffleBag = [];
     renderNowPlaying();
     flash(state.isShuffle ? "SHUFFLE ON" : "SHUFFLE OFF");
@@ -1054,6 +1080,7 @@
     if (kept.length === state.queue.length) { flash("SONGS ALREADY REMOVED"); renderLibrary(); return; }
     state.queue.splice(0, state.queue.length, ...kept);
     const ids = new Set(kept.map((track) => track.id));
+    if (playlistPlaybackIds && !playlistPlaybackIds.some((id) => ids.has(id))) endPlaylistPlayback();
     state.shuffleBag = state.shuffleBag.filter((id) => ids.has(id));
     state.playHistory = state.playHistory.filter((id) => ids.has(id));
     searchShuffleBag = searchShuffleBag.filter((id) => ids.has(id));
@@ -1086,6 +1113,7 @@
   function showView(name, opts) {
     opts = opts || {};
     if (!["home", "search", "library"].includes(name)) return;
+    if (name === "search") endPlaylistPlayback();
     state.view = name;
     syncPlaybackScope();
     renderSearch();
@@ -1613,6 +1641,7 @@
       removeTracks(request.tracks);
       restoreRemovalFocus();
     };
+    $id("playlist-playback-end").onclick = () => { endPlaylistPlayback(); renderAll(); };
     $id("btn-share").onclick = shareQueue;
     $id("btn-clear").onclick = clearPlaylist;
 
@@ -1690,7 +1719,7 @@
 
     /* global paste (pocket-mp3-player behavior) */
     document.addEventListener("paste", (e) => {
-      if ($id("remove-dialog").open) return;
+      if ($id("remove-dialog").open || $id("playlist-dialog").open) return;
       const activeTag = document.activeElement
         ? document.activeElement.tagName
         : "";
@@ -1706,7 +1735,7 @@
 
     /* keyboard shortcuts */
     document.addEventListener("keydown", (e) => {
-      if ($id("remove-dialog").open) return;
+      if ($id("remove-dialog").open || $id("playlist-dialog").open) return;
       const tag = document.activeElement ? document.activeElement.tagName : "";
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (e.key === "Escape" && !$id("add-modal").hidden) {
@@ -1780,6 +1809,7 @@
     SB.lyrics.init(App);
     SB.visuals.init(App);
     SB.pip.init(App);
+    SB.playlists?.init(App);
     wire();
     setupMediaSessionHandlers();
 
@@ -1811,6 +1841,7 @@
      ============================================================ */
   const App = {
     state,
+    playSavedPlaylist,
     renderAll,
     playTrack,
     getPlaybackIndices,
