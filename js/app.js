@@ -54,6 +54,11 @@
   let searchPlaybackKey = "";
   let searchShuffleBag = [];
   let searchPlayHistory = [];
+  let selectionMode = false;
+  const selectedTrackIds = new Set();
+  let pendingRemoval = null;
+  let removalFocus = null;
+  let sharingQueue = false;
   let pendingPlay = false; // play requested before the YT engine was ready
   let vtToken = 0; // guards View Transition 'vt-on' cleanup across rapid navigations
 
@@ -225,7 +230,8 @@
     return btn;
   }
 
-  function buildRow(track, idx, query) {
+  function buildRow(track, idx, query, inLibrary = false) {
+    const selecting = inLibrary && selectionMode;
     const isActive = idx === state.currentIndex;
     const row = document.createElement("div");
     row.className =
@@ -234,18 +240,21 @@
       (track.failed ? " failed" : "") +
       (track.checking ? " checking" : "");
     row.dataset.idx = String(idx);
-    row.setAttribute("role", "button");
-    row.tabIndex = 0;
+    row.setAttribute("role", selecting ? "group" : "button");
+    row.tabIndex = selecting ? -1 : 0;
     row.title = track.failed
       ? "Couldn't play — click to retry"
       : track.checking
         ? "Checking this song…"
         : `${displayCase(track.artist)} - ${displayCase(track.title)}`;
-    row.onclick = () => activateIndex(idx);
+    row.onclick = () => selecting ? toggleSelectedTrack(track.id) : activateIndex(idx);
     row.onkeydown = (e) => {
+      if (e.target !== row) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        activateIndex(idx);
+        e.stopPropagation();
+        if (selecting) toggleSelectedTrack(track.id);
+        else activateIndex(idx);
       }
     };
 
@@ -259,7 +268,17 @@
     const bars = document.createElement("span");
     bars.className = "eqbars";
     bars.innerHTML = "<i></i><i></i><i></i>";
-    idxCell.append(num, bars, rowPlayButton(idx, isActive));
+    if (selecting) {
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "track-select";
+      check.dataset.trackId = track.id;
+      check.checked = selectedTrackIds.has(track.id);
+      check.setAttribute("aria-label", `Select ${displayCase(track.title)}`);
+      check.onclick = (e) => e.stopPropagation();
+      check.onchange = () => toggleSelectedTrack(track.id);
+      idxCell.appendChild(check);
+    } else idxCell.append(num, bars, rowPlayButton(idx, isActive));
 
     /* art + title */
     const titleCell = document.createElement("div");
@@ -309,7 +328,7 @@
     del.innerHTML = SVG_REMOVE;
     del.onclick = (e) => {
       e.stopPropagation();
-      removeIndex(idx, e);
+      requestRemoval([track]);
     };
     actions.appendChild(del);
 
@@ -326,8 +345,10 @@
     card.tabIndex = 0;
     card.onclick = () => activateIndex(idx);
     card.onkeydown = (e) => {
+      if (e.target !== card) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
+        e.stopPropagation();
         activateIndex(idx);
       }
     };
@@ -457,6 +478,8 @@
 
     const container = $id("lib-content");
     container.className = `lib-content view-${state.queueView}`;
+    container.classList.toggle("is-selecting", selectionMode);
+    syncSelectionUI();
     container.textContent = "";
     container.appendChild(buildTableHead());
     if (!hits.length) {
@@ -470,8 +493,9 @@
       return;
     }
     const frag = document.createDocumentFragment();
-    hits.forEach((idx) => frag.appendChild(buildRow(state.queue[idx], idx, q)));
+    hits.forEach((idx) => frag.appendChild(buildRow(state.queue[idx], idx, q, true)));
     container.appendChild(frag);
+    syncSelectionUI();
   }
 
   function renderNowPlaying() {
@@ -555,7 +579,7 @@
       del.innerHTML = SVG_REMOVE;
       del.onclick = (e) => {
         e.stopPropagation();
-        removeIndex(idx, e);
+        requestRemoval([track]);
       };
       row.appendChild(del);
     }
@@ -934,46 +958,126 @@
   /* ============================================================
      QUEUE EDITS
      ============================================================ */
+  function shownLibraryTracks() {
+    return core.filterTrackIndices(state.queue, state.libQuery.trim()).map((i) => state.queue[i]);
+  }
+
+  function syncSelectionUI() {
+    const ids = new Set(state.queue.map((track) => track.id));
+    for (const id of selectedTrackIds) if (!ids.has(id)) selectedTrackIds.delete(id);
+    const shown = shownLibraryTracks();
+    const shownSelected = shown.filter((track) => selectedTrackIds.has(track.id)).length;
+    $id("lib-selection").hidden = !selectionMode;
+    $id("btn-select").setAttribute("aria-pressed", String(selectionMode));
+    $id("btn-select").disabled = !state.queue.length && !selectionMode;
+    $id("lib-selection-count").textContent = `${selectedTrackIds.size} selected`;
+    $id("lib-remove-selected").disabled = !selectedTrackIds.size;
+    $id("lib-select-all").disabled = !shown.length;
+    $id("lib-select-all").checked = !!shown.length && shownSelected === shown.length;
+    $id("lib-select-all").indeterminate = shownSelected > 0 && shownSelected < shown.length;
+    $id("btn-share").disabled = sharingQueue || !state.queue.length;
+    $id("lib-content").querySelectorAll(".track-select").forEach((check) => {
+      check.checked = selectedTrackIds.has(check.dataset.trackId);
+      check.closest(".tr").classList.toggle("is-selected", check.checked);
+    });
+  }
+
+  function toggleSelectedTrack(id) {
+    if (selectedTrackIds.has(id)) selectedTrackIds.delete(id);
+    else selectedTrackIds.add(id);
+    syncSelectionUI();
+  }
+
+  function setSelectionMode(enabled) {
+    selectionMode = enabled;
+    if (!enabled) selectedTrackIds.clear();
+    renderLibrary();
+  }
+
+  function closeRemoval() {
+    const dialog = $id("remove-dialog");
+    pendingRemoval = null;
+    if (dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+    }
+  }
+
+  function restoreRemovalFocus() {
+    const fallback = state.view === "library" && !$id("btn-select").disabled ? $id("btn-select") : $id("ctl-play");
+    const target = removalFocus?.isConnected && removalFocus !== document.body && !removalFocus.disabled ? removalFocus : fallback;
+    target.focus({ preventScroll: true });
+    removalFocus = null;
+  }
+
+  function requestRemoval(tracks, bulk = false) {
+    const dialog = $id("remove-dialog");
+    if (dialog.open) return;
+    const targets = tracks.filter((track) => state.queue.includes(track));
+    if (!targets.length) { flash("NO SONGS TO REMOVE"); return; }
+    pendingRemoval = { tracks: targets, bulk };
+    removalFocus = document.activeElement;
+    $id("remove-dialog-title").textContent = targets.length === 1 ? "Remove song?" : `Remove ${targets.length} songs?`;
+    $id("remove-dialog-description").textContent = targets.length === 1
+      ? `Remove “${displayCase(targets[0].title)}” from your queue? This cannot be undone.`
+      : `Remove these ${targets.length} songs from your queue? This cannot be undone. Songs added afterward will not be removed.`;
+    $id("remove-dialog-list").replaceChildren(...targets.slice(0, 5).map((track) => {
+      const li = document.createElement("li");
+      li.textContent = `${displayCase(track.title)} — ${displayCase(track.artist)}`;
+      return li;
+    }));
+    if (targets.length > 5) {
+      const li = document.createElement("li");
+      li.textContent = `…and ${targets.length - 5} more`;
+      $id("remove-dialog-list").appendChild(li);
+    }
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    $id("remove-cancel").focus();
+  }
+
+  // Importer/internal removal stays immediate. Per-row, bulk and clear controls
+  // first collect a stable object-identity snapshot and ask for confirmation.
   function removeIndex(index, e) {
     if (e) e.stopPropagation();
     if (index < 0 || index >= state.queue.length) return;
-    const wasCurrent = index === state.currentIndex;
+    removeTracks([state.queue[index]]);
+  }
+
+  function removeTracks(tracks) {
+    const targets = new Set(tracks);
+    const current = state.queue[state.currentIndex];
+    const oldIndex = state.currentIndex;
     const wasPlaying = state.isPlaying;
-
-    state.queue.splice(index, 1);
-    state.currentIndex = core.indexAfterRemoval(
-      state.currentIndex,
-      index,
-      state.queue.length,
-    );
-
-    if (state.queue.length === 0) {
+    const nextSurvivor = state.queue.slice(oldIndex + 1).find((track) => !targets.has(track));
+    const kept = state.queue.filter((track) => !targets.has(track));
+    if (kept.length === state.queue.length) { flash("SONGS ALREADY REMOVED"); renderLibrary(); return; }
+    state.queue.splice(0, state.queue.length, ...kept);
+    const ids = new Set(kept.map((track) => track.id));
+    state.shuffleBag = state.shuffleBag.filter((id) => ids.has(id));
+    state.playHistory = state.playHistory.filter((id) => ids.has(id));
+    searchShuffleBag = searchShuffleBag.filter((id) => ids.has(id));
+    searchPlayHistory = searchPlayHistory.filter((id) => ids.has(id));
+    for (const id of selectedTrackIds) if (!ids.has(id)) selectedTrackIds.delete(id);
+    if (!kept.length) {
+      state.currentIndex = 0;
       stopPlayback();
       renderAll();
       flash("QUEUE CLEARED");
       return;
     }
-
-    if (wasCurrent) {
-      playTrack(state.currentIndex, { autoplay: wasPlaying });
+    const survivorIndex = kept.indexOf(current);
+    if (survivorIndex >= 0) {
+      state.currentIndex = survivorIndex;
+      renderAll(); // Keep the current song, its clock and paused/playing state.
     } else {
-      // keep the index pointing at the same song if it moved
-      renderAll();
+      state.currentIndex = nextSurvivor ? kept.indexOf(nextSurvivor) : kept.length - 1;
+      playTrack(state.currentIndex, { autoplay: wasPlaying, recordHistory: false });
     }
   }
 
   function clearPlaylist() {
-    if (!state.queue.length) {
-      flash("QUEUE IS ALREADY EMPTY");
-      return;
-    }
-    state.queue = [];
-    state.currentIndex = 0;
-    state.shuffleBag = [];
-    state.playHistory = [];
-    stopPlayback();
-    renderAll();
-    flash("QUEUE CLEARED");
+    requestRemoval(state.queue.slice(), true);
   }
 
   /* ============================================================
@@ -1136,10 +1240,6 @@
     return root.location.href.replace(/[?#].*$/, "");
   }
 
-  function isPhoneLike() {
-    return !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches);
-  }
-
   async function copyText(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -1152,46 +1252,52 @@
       ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
       document.body.appendChild(ta);
       ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
+      try {
+        return typeof document.execCommand === "function" && document.execCommand("copy");
+      } finally {
+        ta.remove();
+      }
     } catch (e) {
       return false;
     }
   }
 
   async function shareQueue() {
-    const songs = state.queue.filter((t) => !t.failed);
-    if (!songs.length) {
-      flash("QUEUE IS EMPTY");
-      return;
-    }
-    const url = core.buildShareLink(
-      playerBaseUrl(),
-      songs.map((t) => t.id),
-    );
-    const count = Math.min(songs.length, core.MAX_SHARED_TRACKS);
-    const label = `${count} SONG${count === 1 ? "" : "S"}`;
-    if (isPhoneLike() && typeof navigator.share === "function") {
-      try {
-        await navigator.share({
-          title: "SpotiBai playlist",
-          text: `My SpotiBai playlist (${count} song${count === 1 ? "" : "s"})`,
-          url,
-        });
-        flash(`SHARED ${label}`);
-        return;
-      } catch (e) {
-        if (e && e.name === "AbortError") return;
-      }
-    }
-    if (await copyText(url)) {
-      flash(`LINK COPIED - ${label}`);
-      return;
-    }
+    if (sharingQueue) return;
+    const ids = [...new Set(state.queue.map((track) => track.id).filter(core.isVideoId))];
+    if (!ids.length) { flash("QUEUE IS EMPTY"); return; }
+    const url = core.buildShareLink(playerBaseUrl(), ids);
+    const count = Math.min(ids.length, core.MAX_SHARED_TRACKS);
+    const label = `${count} SONG${count === 1 ? "" : "S"}${ids.length > count ? ` (FIRST ${count} OF ${ids.length})` : ""}`;
+    const data = {
+      title: "SpotiBai playlist",
+      text: `My SpotiBai playlist (${count}${ids.length > count ? ` of ${ids.length}` : ""} song${count === 1 ? "" : "s"})`,
+      url,
+    };
+    sharingQueue = true;
+    syncSelectionUI();
     try {
-      root.prompt("Copy this link to share your playlist:", url);
-    } catch (e) {}
+      let canShare = typeof navigator.share === "function";
+      if (canShare && typeof navigator.canShare === "function") {
+        try { canShare = navigator.canShare(data); } catch (e) { canShare = false; }
+      }
+      if (canShare) {
+        try {
+          // Invoke directly from the click, before any async clipboard work.
+          // Do not gate Android tablets or desktop-mode browsers on pointer type.
+          await navigator.share(data);
+          flash(`SHARED ${label}`);
+          return;
+        } catch (e) {
+          if (e?.name === "AbortError") return; // User cancelled the sheet.
+        }
+      }
+      if (await copyText(url)) { flash(`LINK COPIED - ${label}`); return; }
+      try { root.prompt("Copy this link to share your playlist:", url); } catch (e) {}
+    } finally {
+      sharingQueue = false;
+      syncSelectionUI();
+    }
   }
 
   /* Opening a share link adds its songs after the ones already here.
@@ -1481,6 +1587,28 @@
     document.querySelectorAll(".vs-btn").forEach((btn) => {
       btn.onclick = () => setQueueView(btn.dataset.view);
     });
+    $id("btn-select").onclick = () => setSelectionMode(!selectionMode);
+    $id("lib-selection-cancel").onclick = () => setSelectionMode(false);
+    $id("lib-select-all").onchange = (e) => {
+      shownLibraryTracks().forEach((track) => {
+        if (e.target.checked) selectedTrackIds.add(track.id);
+        else selectedTrackIds.delete(track.id);
+      });
+      syncSelectionUI();
+    };
+    $id("lib-remove-selected").onclick = () => requestRemoval(state.queue.filter((track) => selectedTrackIds.has(track.id)), true);
+    $id("remove-cancel").onclick = () => { closeRemoval(); restoreRemovalFocus(); };
+    $id("remove-dialog").addEventListener("cancel", (e) => {
+      e.preventDefault(); closeRemoval(); restoreRemovalFocus();
+    });
+    $id("remove-confirm").onclick = () => {
+      const request = pendingRemoval;
+      if (!request) return;
+      closeRemoval();
+      if (request.bulk) { selectionMode = false; selectedTrackIds.clear(); }
+      removeTracks(request.tracks);
+      restoreRemovalFocus();
+    };
     $id("btn-share").onclick = shareQueue;
     $id("btn-clear").onclick = clearPlaylist;
 
@@ -1558,6 +1686,7 @@
 
     /* global paste (pocket-mp3-player behavior) */
     document.addEventListener("paste", (e) => {
+      if ($id("remove-dialog").open) return;
       const activeTag = document.activeElement
         ? document.activeElement.tagName
         : "";
@@ -1573,6 +1702,7 @@
 
     /* keyboard shortcuts */
     document.addEventListener("keydown", (e) => {
+      if ($id("remove-dialog").open) return;
       const tag = document.activeElement ? document.activeElement.tagName : "";
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (e.key === "Escape" && !$id("add-modal").hidden) {
