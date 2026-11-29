@@ -27,6 +27,7 @@
 
   let lyricsCache = new Map(); // "id|title|artist" -> entry
   let lyricsOffsets = new Map(); // video id -> seconds
+  let offsetSaveFailed = false;
   let lyricsAutoRetries = new Map();
   let lyricsAutoRetryTimer = null;
   let lyricsPrefetch = null; // { key, promise }
@@ -47,7 +48,9 @@
         root.localStorage.getItem(OFFSETS_KEY) ||
           root.localStorage.getItem(LEGACY_OFFSETS_KEY),
       );
-    } catch (e) {}
+    } catch (e) {
+      offsetSaveFailed = true;
+    }
     try {
       opts = core.normalizeLyricsOptions(
         root.localStorage.getItem(OPTS_KEY) ||
@@ -62,7 +65,10 @@
         OFFSETS_KEY,
         core.serializeLyricsOffsets(lyricsOffsets),
       );
-    } catch (e) {}
+      offsetSaveFailed = false;
+    } catch (e) {
+      offsetSaveFailed = true;
+    }
   }
 
   function saveOpts() {
@@ -112,6 +118,16 @@
     if (!node) return;
     const o = offsetFor(lyricsState.trackId);
     node.textContent = `${o > 0 ? "+" : ""}${o.toFixed(1)}s`;
+    const status = el("lyr-save-status");
+    if (status) {
+      status.hidden = lyricsState.status !== "ok" || !lyricsState.synced;
+      status.classList.toggle("save-error", offsetSaveFailed);
+      status.textContent = offsetSaveFailed
+        ? "Could not save sync on this device. Changes may be lost when you close the app."
+        : lyricsOffsets.has(lyricsState.trackId)
+          ? "Sync saved on this device — restored automatically next time."
+          : "Sync adjustments auto-save for this video on this device.";
+    }
   }
 
   /* ---------------- fetching ---------------- */
@@ -612,7 +628,11 @@
     }
     setOffset(id, core.tapSyncOffset(current, line.time));
     const o = offsetFor(id);
-    App.flash(`LYRICS SYNCED ${o > 0 ? "+" : ""}${o.toFixed(1)}S`);
+    App.flash(
+      offsetSaveFailed
+        ? "LYRICS SYNCED FOR THIS SESSION — COULD NOT SAVE"
+        : `SYNC SAVED ${o > 0 ? "+" : ""}${o.toFixed(1)}S`,
+    );
   }
 
   function seekToLine(i) {

@@ -3684,3 +3684,14 @@ html.vt-on .view.active {
 .song-search-result > button {
   grid-column: 3;
 }
+
+/* Per-video lyric sync is saved immediately, not deferred until app exit. */
+.lyr-save-status {
+  margin: 0 14px 10px;
+  color: #9ebca7;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.lyr-save-status.save-error {
+  color: #ffb7a7;
+}

@@ -15,13 +15,15 @@ const song = (extra = {}) => ({
   syncedLyrics: "[00:01.00]Right words\n[00:05.00]Next words",
   ...extra,
 });
-function setup(t, entries) {
+function setup(t, entries, savedOffsets) {
   const dom = new JSDOM(html, {
     url: "https://spotibai.test/",
     runScripts: "outside-only",
   });
   t.after(() => dom.window.close());
   const w = dom.window;
+  if (savedOffsets !== undefined)
+    w.localStorage.setItem("spotibai:lyrics-offsets", savedOffsets);
   w.matchMedia = () => ({ matches: true });
   w.HTMLElement.prototype.scrollTo = function ({ top }) {
     this.scrollTop = top;
@@ -152,4 +154,89 @@ test("slow lyric responses cannot replace a newly selected song", async (t) => {
   await old;
   assert.equal(lyrics.snapshot().trackId, "UqyT8IEBkvY");
   assert.equal(lyrics.snapshot().lines[0].text, "New words");
+});
+
+test("tap-to-sync saves immediately and restores in a fresh app session", async (t) => {
+  const first = setup(t, [song()]);
+  await first.lyrics.refreshForCurrent(true);
+  first.clock.current = 9.4;
+  first.el("lyr-tapsync").click();
+  first.el("lyr-lines").children[1].click();
+  assert.equal(first.lyrics.snapshot().offset, 4);
+  const saved = first.w.localStorage.getItem("spotibai:lyrics-offsets");
+  assert.equal(
+    JSON.parse(saved).dQw4w9WgXcQ,
+    4,
+    "saved before any unload event or delayed timer",
+  );
+  assert.match(first.el("lyr-save-status").textContent, /Sync saved/);
+
+  // A new DOM/module instance models reopening with the same retained site data.
+  const reopened = setup(t, [song()], saved);
+  await reopened.lyrics.refreshForCurrent(true);
+  assert.equal(reopened.lyrics.snapshot().offset, 4);
+  assert.equal(reopened.el("lyr-offset").textContent, "+4.0s");
+  assert.match(
+    reopened.el("lyr-save-status").textContent,
+    /restored automatically/,
+  );
+  reopened.clock.current = 5.1;
+  reopened.lyrics.updateHighlight();
+  assert.equal(
+    reopened.el("lyr-lines").querySelector(".active").textContent,
+    "Right words",
+  );
+});
+
+test("sync offsets remain separate per video and resetting to zero survives reopening", async (t) => {
+  const first = setup(t, [song()]);
+  await first.lyrics.refreshForCurrent(true);
+  first.el("lyr-later").click();
+  first.App.state.queue[0].id = "UqyT8IEBkvY";
+  await first.lyrics.refreshForCurrent(true);
+  assert.equal(first.lyrics.snapshot().offset, 0);
+  first.el("lyr-earlier").click();
+  const saved = first.w.localStorage.getItem("spotibai:lyrics-offsets");
+  assert.deepEqual(JSON.parse(saved), { dQw4w9WgXcQ: 0.5, UqyT8IEBkvY: -0.5 });
+
+  const reopened = setup(t, [song()], saved);
+  await reopened.lyrics.refreshForCurrent(true);
+  assert.equal(reopened.lyrics.snapshot().offset, 0.5);
+  reopened.el("lyr-earlier").click();
+  const reset = reopened.w.localStorage.getItem("spotibai:lyrics-offsets");
+  assert.deepEqual(JSON.parse(reset), { UqyT8IEBkvY: -0.5 });
+  const again = setup(t, [song()], reset);
+  await again.lyrics.refreshForCurrent(true);
+  assert.equal(again.lyrics.snapshot().offset, 0);
+  again.App.state.queue[0].id = "UqyT8IEBkvY";
+  await again.lyrics.refreshForCurrent(true);
+  assert.equal(again.lyrics.snapshot().offset, -0.5);
+});
+
+test("storage failures warn instead of claiming sync was saved, and successful retry clears the warning", async (t) => {
+  const { w, lyrics, el } = setup(t, [song()]);
+  await lyrics.refreshForCurrent(true);
+  const prototype = Object.getPrototypeOf(w.localStorage);
+  const setItem = prototype.setItem;
+  prototype.setItem = () => {
+    throw new Error("quota exceeded or storage blocked");
+  };
+  el("lyr-later").click();
+  assert.equal(
+    lyrics.snapshot().offset,
+    0.5,
+    "timing still works for this session",
+  );
+  assert.equal(w.localStorage.getItem("spotibai:lyrics-offsets"), null);
+  assert.equal(el("lyr-save-status").hidden, false);
+  assert.equal(el("lyr-save-status").classList.contains("save-error"), true);
+  assert.match(el("lyr-save-status").textContent, /Could not save/);
+  prototype.setItem = setItem;
+  el("lyr-later").click();
+  assert.equal(
+    JSON.parse(w.localStorage.getItem("spotibai:lyrics-offsets")).dQw4w9WgXcQ,
+    1,
+  );
+  assert.equal(el("lyr-save-status").classList.contains("save-error"), false);
+  assert.match(el("lyr-save-status").textContent, /Sync saved/);
 });
