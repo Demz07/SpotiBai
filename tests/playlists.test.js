@@ -164,7 +164,7 @@ test("500-song and 100-playlist limits are enforced without changing stored data
   assert.equal(full.playlists.getAll().length, 100);
 });
 
-test("playlist cards rotate all saved covers with bounded image layers and a single pausable timer", t => {
+test("playlist cards rotate all saved covers with bounded image layers and a single timer without pause buttons", t => {
   const { w, create, playlists, el, tick, timers } = setup(t);
   create("Covers", track);
   const id = playlists.getAll()[0].id;
@@ -184,10 +184,8 @@ test("playlist cards rotate all saved covers with bounded image layers and a sin
     next.dispatchEvent(new w.Event("load"));
     assert.equal(stage.querySelector("img.is-current").dataset.trackId, expected);
   }
-  el("playlist-motion").click();
-  assert.equal(timers.size, 0);
-  assert.equal(el("playlist-motion").getAttribute("aria-pressed"), "true");
-  el("playlist-motion").click();
+  assert.equal(el("playlist-motion"), null);
+  assert.equal(el("playlist-dialog-motion"), null);
   assert.equal(timers.size, 1);
 });
 
@@ -210,16 +208,18 @@ test("cover rotation respects reduced motion, hidden tabs, off-route cards and s
   const raw = JSON.stringify({ v: 1, playlists: [{ id: "covers", name: "Covers", tracks: [track, other] }] });
   const reduced = setup(t, raw, { reduced: true });
   assert.equal(reduced.timers.size, 0);
-  const { w, el, tick, timers, App } = setup(t, raw);
+  const { w, el, tick, timers, App, motion } = setup(t, raw);
   const stage = el("playlist-list").querySelector(".playlist-artwork");
   App.state.view = "home"; tick();
   assert.equal(stage.querySelectorAll("img").length, 1);
   App.state.view = "library"; tick();
   const next = stage.querySelector("img:not(.is-current)");
   const late = next.onload;
-  el("playlist-motion").click(); late();
+  motion.matches = true; motion.changed(); late();
+  assert.equal(timers.size, 0);
   assert.equal(stage.querySelector("img.is-current").dataset.trackId, track.id);
-  el("playlist-motion").click();
+  motion.matches = false; motion.changed();
+  assert.equal(timers.size, 1);
   Object.defineProperty(w.document, "hidden", { configurable: true, value: true });
   w.document.dispatchEvent(new w.Event("visibilitychange"));
   assert.equal(timers.size, 0);
