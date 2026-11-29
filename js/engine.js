@@ -20,11 +20,13 @@
 
   let loadSeq = 0; // bumps on every load/stop
   let playbackConfirmedSeq = -1; // player really switched to this load
+  let playbackStartedSeq = -1; // completion requires this load to have played
   let lastLoadAt = 0;
-  let endedHandledSeq = -1; // (used by app via getSeq)
+  let endedHandledSeq = -1; // one completion per actual playback run
   let currentId = null;
   let currentAutoplay = false;
 
+  let playbackTimer = null;
   let stallTimer = null;
   let stallStep = 0; // 0 = not nudged, 1 = nudged, 2 = reconnected
   let lastGoodTime = 0;
@@ -65,8 +67,11 @@
           emit("ready");
         },
         onStateChange: onStateChange,
+        onAutoplayBlocked: () => playbackBlocked("autoplay"),
         onError: (event) => {
           clearStallWatchdog();
+          stopPlaybackMonitor();
+          currentAutoplay = false;
           emit("error", { code: event && event.data, seq: loadSeq });
         },
       },
@@ -109,10 +114,16 @@
     }
 
     if (state === YT.PlayerState.PLAYING) {
+      playbackStartedSeq = loadSeq;
+      currentAutoplay = true;
+      endedHandledSeq = -1; // Includes repeat-one replaying the same video.
+      startPlaybackMonitor();
       clearStallWatchdog();
       stallStep = 0;
       emit("state", { state: "playing" });
     } else if (state === YT.PlayerState.PAUSED) {
+      currentAutoplay = false;
+      stopPlaybackMonitor();
       clearStallWatchdog();
       emit("state", { state: "paused" });
     } else if (state === YT.PlayerState.BUFFERING) {
@@ -123,11 +134,73 @@
         armStallWatchdog();
       }
     } else if (state === YT.PlayerState.ENDED) {
-      emit("state", { state: "ended" });
-      emit("ended");
+      finishTrack();
     } else {
       emit("state", { state: "unstarted" });
     }
+  }
+
+  /* Queue progression must not depend on requestAnimationFrame: mobile
+     browsers stop visual frames when switching apps, even when media continues.
+     This is best effort only: no JS timer can run while the OS freezes the page. */
+  function startPlaybackMonitor() {
+    if (playbackTimer !== null || !currentAutoplay || !currentId) return;
+    playbackTimer = root.setInterval(reconcilePlayback, 1000);
+  }
+
+  function stopPlaybackMonitor() {
+    if (playbackTimer !== null) root.clearInterval(playbackTimer);
+    playbackTimer = null;
+  }
+
+  function matchesCurrentVideo() {
+    const data = videoData();
+    return !!currentId && data?.video_id === currentId;
+  }
+
+  function finishTrack() {
+    if (!ytReady || !currentAutoplay || playbackStartedSeq !== loadSeq ||
+        !matchesCurrentVideo() || endedHandledSeq === loadSeq ||
+        ytPlayer.getPlayerState() !== root.YT.PlayerState.ENDED) return;
+    const seq = loadSeq;
+    endedHandledSeq = seq;
+    currentAutoplay = false;
+    clearStallWatchdog();
+    stopPlaybackMonitor();
+    emit("state", { state: "ended", seq });
+    emit("ended", { seq });
+  }
+
+  function reconcilePlayback() {
+    if (!ytReady || !currentId || !currentAutoplay) return;
+    if (endedFallbackDue()) {
+      finishTrack();
+      return;
+    }
+    // A missed PAUSED event must not leave the UI claiming it is playing, or
+    // make a lifecycle event override an OS/user pause with an automatic retry.
+    if (playbackConfirmedSeq === loadSeq && matchesCurrentVideo() &&
+        ytPlayer.getPlayerState() === root.YT.PlayerState.PAUSED) {
+      onStateChange({ data: root.YT.PlayerState.PAUSED });
+    }
+  }
+
+  function playbackBlocked(reason) {
+    if (!currentId || !currentAutoplay) return;
+    if (reason === "autoplay" && playbackStartedSeq === loadSeq &&
+        matchesCurrentVideo() && ytPlayer.getPlayerState() === root.YT.PlayerState.PLAYING) return;
+    currentAutoplay = false;
+    clearStallWatchdog();
+    stopPlaybackMonitor();
+    // A policy/suspension failure is not an unplayable song. Keep the queue
+    // selection intact and wait for a real play gesture, never skip all songs.
+    emit("blocked", { seq: loadSeq, reason });
+  }
+
+  if (root.document?.addEventListener) {
+    root.document.addEventListener("visibilitychange", reconcilePlayback);
+    root.document.addEventListener("resume", reconcilePlayback);
+    root.addEventListener("pageshow", reconcilePlayback);
   }
 
   /* ---------------- stall watchdog ---------------- */
@@ -151,7 +224,11 @@
         // 1. nudge it
         stallStep = 1;
         ytPlayer.playVideo();
-        armStallWatchdog();
+        if (seq === loadSeq && currentAutoplay) armStallWatchdog();
+        return;
+      }
+      if (root.document?.hidden && stallStep >= 1) {
+        playbackBlocked("background");
         return;
       }
       if (stallStep === 1) {
@@ -164,11 +241,13 @@
           startSeconds: Math.max(0, Math.floor(at)),
         });
         ytPlayer.playVideo();
-        armStallWatchdog();
+        if (seq === loadSeq && currentAutoplay) armStallWatchdog();
         return;
       }
       // 3. give up -> app skips to the next track
       clearStallWatchdog();
+      stopPlaybackMonitor();
+      currentAutoplay = false;
       emit("error", { code: "stall", seq: loadSeq });
     }, STALL_TIMEOUT_MS);
   }
@@ -181,11 +260,12 @@
     lastLoadAt = Date.now();
     lastGoodTime = 0;
     stallStep = 0;
-    endedHandledSeq = loadSeq;
+    endedHandledSeq = -1;
     // Validate at the API boundary as well as at import time. Passing a URL,
     // playlist ID or malformed value makes the widget API throw synchronously.
     currentId = root.PlayerCore.isVideoId(videoId) ? videoId : null;
     currentAutoplay = autoplay && currentId !== null;
+    stopPlaybackMonitor();
     clearStallWatchdog();
     if (!currentId) {
       emit("error", { code: 2, seq: loadSeq });
@@ -193,9 +273,10 @@
     }
     if (!ytReady) return loadSeq;
     if (autoplay) {
+      startPlaybackMonitor();
       ytPlayer.loadVideoById(videoId);
-      ytPlayer.playVideo();
-      armStallWatchdog();
+      if (currentAutoplay) ytPlayer.playVideo();
+      if (currentAutoplay) armStallWatchdog();
     } else {
       ytPlayer.cueVideoById(videoId);
     }
@@ -204,18 +285,19 @@
 
   function play() {
     if (!ytReady || !currentId) return;
+    currentAutoplay = true;
+    startPlaybackMonitor();
     ytPlayer.playVideo();
     stallStep = 0;
-    armStallWatchdog();
+    if (currentAutoplay) armStallWatchdog();
   }
 
   function pause() {
-    if (!ytReady) return;
-    if (
-      ytPlayer.getPlayerState() === root.YT.PlayerState.PLAYING
-    ) {
-      ytPlayer.pauseVideo();
-    }
+    currentAutoplay = false;
+    clearStallWatchdog();
+    stopPlaybackMonitor();
+    if (!ytReady || !currentId) return;
+    ytPlayer.pauseVideo(); // Also cancels a pending/buffering autoplay request.
   }
 
   function toggle() {
@@ -232,6 +314,7 @@
     currentId = null;
     currentAutoplay = false;
     clearStallWatchdog();
+    stopPlaybackMonitor();
     if (ytReady && ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo();
   }
 
@@ -277,18 +360,13 @@
     return "unstarted";
   }
 
-  /* Fallback for lost ENDED events (throttled background tabs). */
+  /* Poll the actual player state, not the playback clock: some players reset
+     their clock to zero at ENDED. Never infer completion from elapsed wall time. */
   function endedFallbackDue() {
-    if (!ytReady || !currentId) return false;
-    const YT = root.YT;
-    const d = getDuration();
-    const c = getTime();
-    return (
-      d > 0 &&
-      c >= d - 0.5 &&
-      Date.now() - lastLoadAt > 3000 &&
-      ytPlayer.getPlayerState() === YT.PlayerState.ENDED
-    );
+    return ytReady && !!currentId && currentAutoplay &&
+      playbackStartedSeq === loadSeq && endedHandledSeq !== loadSeq &&
+      matchesCurrentVideo() && Date.now() - lastLoadAt > 3000 &&
+      ytPlayer.getPlayerState() === root.YT.PlayerState.ENDED;
   }
 
   /* Video metadata once playing (used when the oEmbed lookup failed). */

@@ -132,6 +132,34 @@ is full, the UI warns that the adjustment may only last for this session.
 Only the sync adjustment is saved; fetching lyrics and playing YouTube still
 require the relevant online services.
 
+## Background queue playback (best effort)
+
+- The queue advances from the YouTube player's real **ENDED** event. A separate
+  low-frequency playback monitor (about once per second while playback is
+  requested/active) recovers a lost event without relying on visual animation
+  frames, which stop when mobile apps/tabs are backgrounded. Completion requires
+  the current video to have actually played and to report ENDED; elapsed wall
+  time or simply reaching the duration never skips a song.
+- Visibility, page-show and lifecycle-resume events also reconcile missed
+  completions when execution resumes. This can recover queue progression **on
+  return**, not while an OS-frozen page cannot run JavaScript.
+- If YouTube reports autoplay blocking, or hidden-page playback stalls after
+  one retry, the selected song and queue are retained rather than skipping every
+  song. A **Resume** message explains the limitation. Tap Resume in SpotiBai, or
+  use the available system Play control; playback still needs browser permission.
+  Explicit/OS pauses are not automatically overridden by lifecycle events.
+- **Uninterrupted mobile/tablet background playback is not guaranteed.** A mobile
+  browser/OS may freeze or discard the page, stop YouTube, or require a fresh
+  gesture for the next song. Installing the PWA, a service worker, and the floating
+  canvas do not grant native background-audio privileges. No timer, silent-audio
+  trick or wake lock can legitimately promise to override those restrictions.
+  Fully supported background music needs an appropriate supported media source
+  and platform playback integration; this app uses YouTube embeds.
+
+Automated tests cover the missed-event/background-monitor and blocked-playback
+paths. Physical phone/tablet background or locked-screen playback must still be
+checked on the user's exact browser and OS.
+
 ## Floating-window compatibility and limits
 
 The launcher detects browser APIs, not screen width or user-agent strings.

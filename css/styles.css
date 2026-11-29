@@ -3799,3 +3799,27 @@ html.vt-on .view.active {
 .mini-lyrics[data-view="focus"],
 .mini-lyrics[data-view="karaoke"] { max-height: 240px; }
 .mini-lyrics[data-view="karaoke"] .active .k-todo { opacity: .3; }
+
+.playback-notice {
+  position: fixed;
+  z-index: 290;
+  left: 50%;
+  bottom: calc(var(--nowbar-h) + 18px);
+  transform: translateX(-50%);
+  width: min(90vw, 540px);
+  max-height: 45dvh;
+  overflow-y: auto;
+  padding: 14px 18px;
+  border: 1px solid #6c8a75;
+  border-radius: 12px;
+  background: #1d3225;
+  color: #fff;
+  box-shadow: 0 8px 28px #0008;
+  font-size: 13px;
+}
+.playback-notice[hidden] { display: none; }
+.playback-notice > div { display: flex; gap: 16px; margin-top: 10px; }
+.playback-notice button { padding: 6px 10px; border: 1px solid #ffffff60; border-radius: 6px; font-weight: 700; }
+@media (max-width: 720px) {
+  .playback-notice { bottom: calc(var(--nowbar-h) + 64px + env(safe-area-inset-bottom, 0px)); }
+}

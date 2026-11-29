@@ -11,6 +11,11 @@ const source = fs.readFileSync(path.join(__dirname, "../js/engine.js"), "utf8");
 function setup() {
   const players = [];
   const timers = new Map();
+  const intervals = new Map();
+  const lifecycle = {};
+  const docEvents = {};
+  const document = { hidden: false, addEventListener(type, fn) { docEvents[type] = fn; } };
+  let now = 10000;
   let timerId = 0;
   const states = { PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5, ENDED: 0 };
   class Player {
@@ -20,6 +25,9 @@ function setup() {
       this.options = options;
       this.calls = [];
       this.state = -1;
+      this.id = null;
+      this.time = 0;
+      this.duration = 180;
       players.push(this);
     }
     validate(value) {
@@ -27,20 +35,32 @@ function setup() {
     }
     loadVideoById(value) {
       this.validate(typeof value === "object" ? value.videoId : value);
+      this.id = typeof value === "object" ? value.videoId : value;
       this.calls.push(["load", value]);
     }
     cueVideoById(value) {
       this.validate(value);
+      this.id = value;
       this.calls.push(["cue", value]);
     }
     playVideo() { this.calls.push(["play"]); }
     getPlayerState() { return this.state; }
-    getCurrentTime() { return 0; }
+    pauseVideo() { this.calls.push(["pause"]); this.state = states.PAUSED; }
+    stopVideo() { this.calls.push(["stop"]); this.state = -1; }
+    seekTo(time) { this.time = time; }
+    getCurrentTime() { return this.time; }
+    getDuration() { return this.duration; }
+    getVideoData() { return { video_id: this.id }; }
   }
   const context = vm.createContext({
     PlayerCore: core,
     YT: { Player, PlayerState: states },
     console,
+    document,
+    Date: class extends Date { static now() { return now; } },
+    addEventListener(type, fn) { lifecycle[type] = fn; },
+    setInterval(fn) { intervals.set(++timerId, fn); return timerId; },
+    clearInterval(id) { intervals.delete(id); },
     setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
     clearTimeout(id) { timers.delete(id); },
   });
@@ -50,6 +70,17 @@ function setup() {
   return {
     engine: context.SB.engine,
     players,
+    timers,
+    intervals,
+    document,
+    lifecycle,
+    docEvents,
+    advance(ms = 4000) { now += ms; },
+    state(value, notify = true) {
+      players[0].state = value;
+      if (notify) players[0].options.events.onStateChange({ data: value });
+    },
+    poll() { for (const fn of [...intervals.values()]) fn(); },
     tick() {
       const [id, fn] = timers.entries().next().value;
       timers.delete(id);
@@ -103,4 +134,153 @@ test("malformed IDs never reach YouTube, and report the normal invalid-parameter
   engine.load(ID, { autoplay: false });
   assert.equal(engine.currentId, ID);
   assert.deepEqual(players[0].calls, [["cue", ID]]);
+});
+
+test("lost ENDED is detected without animation frames, even when the hidden player's clock resets to zero", () => {
+  const { engine, players, intervals, document, advance, state, poll } = setup();
+  const completions = [];
+  engine.on("ended", (event) => completions.push(event.seq));
+  engine.load(ID);
+  state(1);
+  document.hidden = true;
+  advance();
+  state(0, false); // The IFrame's event was lost; actual state remains observable.
+  players[0].time = 0;
+  assert.equal(engine.endedFallbackDue(), true);
+  poll();
+  assert.deepEqual(completions, [engine.seq]);
+  assert.equal(intervals.size, 0);
+  state(0); // Late real event must not advance again.
+  assert.equal(completions.length, 1);
+});
+
+test("completion never uses wall-time/near-end guesses, stale video state or an unplayed load", () => {
+  const { engine, players, advance, state, poll } = setup();
+  let completions = 0;
+  engine.on("ended", () => completions++);
+  engine.load(ID);
+  advance(9999999);
+  state(0, false);
+  poll();
+  assert.equal(completions, 0, "new/unplayed video must not inherit an old ENDED state");
+  state(1);
+  players[0].time = 180;
+  poll();
+  assert.equal(completions, 0, "duration boundary while PLAYING is not completion");
+  players[0].id = "UqyT8IEBkvY";
+  state(0, false);
+  poll();
+  assert.equal(completions, 0, "reported video must match this load");
+  players[0].id = ID;
+  poll();
+  assert.equal(completions, 1);
+});
+
+test("visibility/pageshow/resume reconcile a missed completion after page suspension", () => {
+  for (const event of ["visibilitychange", "pageshow", "resume"]) {
+    const { engine, state, advance, lifecycle, docEvents } = setup();
+    let completions = 0;
+    engine.on("ended", () => completions++);
+    engine.load(ID);
+    state(1);
+    advance();
+    state(0, false);
+    (lifecycle[event] || docEvents[event])();
+    assert.equal(completions, 1, event);
+  }
+});
+
+test("repeat-one replay can finish again on the same load without duplicate completions", () => {
+  const { engine, state } = setup();
+  let completions = 0;
+  engine.on("ended", () => { completions++; engine.seekSeconds(0); engine.play(); });
+  engine.load(ID);
+  state(1);
+  state(0);
+  state(0);
+  assert.equal(completions, 1);
+  state(1); // Actual repeat playback starts, not just another play request.
+  state(0);
+  assert.equal(completions, 2);
+  engine.stop();
+});
+
+test("autoplay blocking stops retry/skip loops, preserves the song and allows a later play gesture", () => {
+  const { engine, players, timers, intervals, state } = setup();
+  const blocked = [];
+  const errors = [];
+  engine.on("blocked", (event) => blocked.push(event));
+  engine.on("error", (event) => errors.push(event));
+  engine.load(ID);
+  const seq = engine.seq;
+  players[0].options.events.onAutoplayBlocked();
+  assert.equal(blocked.length, 1);
+  assert.equal(blocked[0].seq, seq);
+  assert.equal(blocked[0].reason, "autoplay");
+  assert.equal(timers.size, 0);
+  assert.equal(intervals.size, 0);
+  assert.equal(errors.length, 0);
+  assert.equal(engine.currentId, ID);
+  engine.play();
+  state(1);
+  assert.equal(engine.seq, seq, "Resume does not replace/restart the queue");
+  assert.equal(intervals.size, 1);
+  engine.stop();
+  assert.equal(intervals.size, 0);
+});
+
+test("hidden-page startup stalls do not burn through the queued songs", () => {
+  const { engine, document, tick, timers, intervals } = setup();
+  const blocked = [];
+  const errors = [];
+  engine.on("blocked", (event) => blocked.push(event));
+  engine.on("error", (event) => errors.push(event));
+  document.hidden = true;
+  engine.load(ID);
+  tick(); // One bounded nudge.
+  tick(); // Wait for a gesture rather than claiming the song is broken.
+  assert.equal(blocked[0].reason, "background");
+  assert.equal(engine.currentId, ID);
+  assert.equal(errors.length, 0);
+  assert.equal(timers.size, 0);
+  assert.equal(intervals.size, 0);
+});
+
+test("explicit/OS pause stops monitoring and lifecycle events never force playback", () => {
+  const { engine, players, state, poll, docEvents, timers, intervals } = setup();
+  engine.load(ID);
+  state(1);
+  state(2, false); // Browser lost PAUSED event during a lifecycle transition.
+  const reported = [];
+  engine.on("state", (event) => reported.push(event.state));
+  docEvents.visibilitychange();
+  assert.equal(reported.at(-1), "paused");
+  assert.equal(intervals.size, 0);
+  const before = players[0].calls.length;
+  docEvents.resume();
+  poll();
+  assert.equal(players[0].calls.length, before);
+  engine.load(ID);
+  engine.pause(); // Also cancels pending/buffering autoplay.
+  assert.equal(timers.size, 0);
+  assert.equal(intervals.size, 0);
+  assert.equal(players[0].calls.at(-1)[0], "pause");
+});
+
+test("a late old ENDED event cannot skip a newly playing video", () => {
+  const { engine, players, state } = setup();
+  let completions = 0;
+  engine.on("ended", () => {
+    completions++;
+    engine.load("UqyT8IEBkvY");
+    state(1);
+  });
+  engine.load(ID);
+  state(1);
+  state(0);
+  assert.equal(completions, 1);
+  players[0].options.events.onStateChange({ data: 0 }); // getPlayerState is already PLAYING.
+  assert.equal(completions, 1);
+  assert.equal(engine.currentId, "UqyT8IEBkvY");
+  engine.stop();
 });
