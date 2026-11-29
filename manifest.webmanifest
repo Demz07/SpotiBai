@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "SpotiBai — Music Player",
   "short_name": "SpotiBai",
   "description": "A Spotify-style music player with YouTube queues, synced lyrics and shareable links.",
@@ -7,7 +8,10 @@
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",
-  "categories": ["music", "entertainment"],
+  "categories": [
+    "music",
+    "entertainment"
+  ],
   "icons": [
     {
       "src": "icons/icon-192.png",
@@ -27,5 +31,9 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "display_override": [
+    "standalone"
+  ],
+  "prefer_related_applications": false
 }

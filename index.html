@@ -13,6 +13,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="SpotiBai" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <!-- Capture installation eligibility and register the worker before external player scripts. -->
+    <script src="js/install.js"></script>
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="icon" href="icons/icon-192.png" type="image/png" />
     <meta
@@ -188,6 +190,7 @@
               </svg>
             </button>
           </label>
+          <button class="install-app-btn" id="install-app" type="button" aria-haspopup="dialog" title="Install SpotiBai as an app">Install app</button>
         </header>
 
         <div class="views" id="views">
@@ -993,6 +996,20 @@
         </p>
       </div>
     </div>
+
+    <dialog class="install-dialog" id="install-dialog" aria-labelledby="install-title" aria-describedby="install-description">
+      <h2 id="install-title">Install SpotiBai</h2>
+      <p id="install-description">Install the web app in its own window using your browser’s app-install flow, not just a bookmark or shortcut.</p>
+      <p id="install-status" role="status" aria-live="polite"></p>
+      <ul id="install-checks" class="install-checks" aria-label="Installation checks"></ul>
+      <p id="install-guidance"></p>
+      <p class="install-limits">SpotiBai is a PWA, not an APK or App Store native binary. We cannot force Brave or your OS to offer a packaged install, an app-drawer entry, or background YouTube playback. If Brave offers only a shortcut, try another browser with app-install support instead.</p>
+      <a id="install-direct" href="https://demz07.github.io/SpotiBai/" target="_blank" rel="noopener noreferrer">Open the published app directly ↗</a>
+      <div class="install-dialog-actions">
+        <button class="pill-btn ghost" id="install-dismiss" type="button">Close</button>
+        <button class="pill-btn primary" id="install-confirm" type="button" disabled>Install app</button>
+      </div>
+    </dialog>
 
     <dialog
       class="pip-dialog"

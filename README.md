@@ -181,7 +181,32 @@ No build step — publish the repository root as a static site
 (Settings → Pages → Deploy from a branch → `/ root`).
 
 Live at **[demz07.github.io/SpotiBai](https://demz07.github.io/SpotiBai/)** —
-open it on your phone and use “Add to Home Screen” to install it.
+open the HTTPS site directly (not an embedded preview) in a normal browser window.
+Choose **Install app** in the top bar when the browser makes installation available.
+Otherwise **Install options** explains the current connection, offline-worker and
+browser-prompt status; it does not create a shortcut or claim installation succeeded.
+The browser’s own menu may also offer **Install app / Install SpotiBai**.
+
+### Brave / mobile installation
+
+- The manifest requests a standalone app window, uses a stable project-scoped ID
+  and includes regular and maskable icons. The service worker registers independently
+  of YouTube/player startup, and the install event is captured early.
+- Brave/OS policy determines whether installation is available and whether it
+  produces a packaged app, launcher entry, or shortcut. The site cannot force an
+  Android WebAPK, native APK, App Store binary or background YouTube playback.
+- If Brave only offers **Add shortcut / Add to Home Screen**, this is **not** a
+  guarantee of packaged app installation. Try an up-to-date supported browser's
+  app-install flow (for example Chrome/Edge where available). Private/in-app browsers
+  and embedded previews may not support installation.
+- On iPhone/iPad, installation uses the OS/browser’s home-screen web-app flow;
+  this site cannot replace that with a native app installer.
+- After deployment, reload the published site with a connection so the updated
+  service worker and install UI can activate. Offline shell support does not cache
+  YouTube streams or make streaming music work offline.
+
+Automated tests exercise installation events, UI states, manifest/icons and worker
+registration. Actual Brave/Android/iOS OS-level installation needs a device check.
 
 ## 📜 Notes
 
