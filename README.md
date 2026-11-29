@@ -35,7 +35,10 @@ installs as a PWA.
   live to the floating window and persist through the same saved settings (no
   separate PiP style preference). Focus shows the previous/current/next lines;
   Karaoke uses the shared clock and sync offset for character-progress shading.
-  Untimed/plain lyrics remain readable text rather than simulated karaoke.
+  Floating lyrics auto-highlight and follow the synced line without visible
+  scrollbars (including the surrounding desktop PiP window). Wheel/touch/keyboard
+  browsing still works, briefly pausing auto-follow for five seconds before it
+  resumes. Untimed/plain lyrics remain readable text rather than simulated karaoke.
   Video PiP uses native/system playback
   controls instead of clickable HTML controls.
 - **No duplicate desktop overlay** — the old in-tab mini-player toggle is

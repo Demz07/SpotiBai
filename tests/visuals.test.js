@@ -446,3 +446,50 @@ test("focus/karaoke keep plain lyrics and status messages readable and catch up 
   assert.equal(container.dataset.view, "focus");
   assert.equal(container.querySelector(".active").textContent, "Line number 3");
 });
+
+test("floating synced lyrics auto-center within their own viewport regardless of the panel's offset", (t) => {
+  const { visuals, lyrics, el, clock } = setup(t);
+  clock.current = 25;
+  lyrics({ status: "ok", synced: true, lines: displayLines, lead: 0, offset: 0 });
+  const container = el("mini-lyrics");
+  Object.defineProperty(container, "clientHeight", { value: 100 });
+  Object.defineProperty(container, "offsetTop", { value: 450 });
+  [...container.children].forEach((row, i) => {
+    Object.defineProperty(row, "offsetTop", { value: i * 100 });
+    Object.defineProperty(row, "offsetHeight", { value: 20 });
+  });
+  visuals.updateLyrics();
+  assert.equal(container.scrollTop, 160, "row offset is relative to the positioned lyrics container, not the outer panel");
+  assert.equal(container.querySelector(".active").textContent, "Line number 2");
+  clock.current = 35;
+  visuals.updateLyrics();
+  assert.equal(container.scrollTop, 260);
+  assert.equal(container.querySelector('[aria-current="true"]').textContent, "Line number 3");
+});
+
+test("manual interaction briefly pauses auto-follow, but a focused lyric never disables it permanently", (t) => {
+  const { w, visuals, lyrics, el, clock } = setup(t);
+  let now = 10000;
+  w.Date.now = () => now;
+  clock.current = 15;
+  lyrics({ status: "ok", synced: true, lines: displayLines, lead: 0, offset: 0 });
+  const container = el("mini-lyrics");
+  Object.defineProperty(container, "clientHeight", { value: 100 });
+  [...container.children].forEach((row, i) => {
+    Object.defineProperty(row, "offsetTop", { value: i * 100 });
+    Object.defineProperty(row, "offsetHeight", { value: 20 });
+  });
+  visuals.updateLyrics();
+  assert.equal(container.scrollTop, 60);
+  container.children[1].focus();
+  container.dispatchEvent(new w.Event("pointerdown", { bubbles: true }));
+  clock.current = 25;
+  now += 4999;
+  visuals.updateLyrics();
+  assert.equal(container.scrollTop, 60, "manual browsing has a bounded grace period");
+  assert.equal(container.querySelector(".active").textContent, "Line number 2", "highlighting never pauses");
+  now += 2;
+  visuals.updateLyrics();
+  assert.equal(w.document.activeElement, container.children[1]);
+  assert.equal(container.scrollTop, 160, "automatic following resumes even though an old lyric retains focus");
+});

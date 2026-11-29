@@ -247,17 +247,14 @@
         row.replaceChildren(done, todo);
       }
     }
-    // Let the user browse or focus lyrics without fighting auto-scroll.
-    if (
-      Date.now() >= scrollHoldUntil &&
-      !container.contains(container.ownerDocument.activeElement)
-    ) {
+    // Briefly allow manual browsing/keyboard focus, then resume automatic
+    // following. A clicked/focused lyric must not disable following forever.
+    if (Date.now() >= scrollHoldUntil) {
       const row = container.children[Math.max(0, idx)];
       if (row)
         container.scrollTop = Math.max(
           0,
           row.offsetTop -
-            container.offsetTop -
             container.clientHeight / 2 +
             row.offsetHeight / 2,
         );
@@ -341,7 +338,7 @@
       updateProgress();
     };
     const lyrics = el("mini-lyrics");
-    ["wheel", "touchmove", "pointerdown"].forEach((event) =>
+    ["wheel", "touchmove", "pointerdown", "focusin", "keydown"].forEach((event) =>
       lyrics.addEventListener(
         event,
         () => {

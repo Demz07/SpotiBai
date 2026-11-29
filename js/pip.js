@@ -173,6 +173,8 @@
     style.textContent = `
       html, body { margin: 0; min-height: 100%; height: auto; background: #171b18; }
       body { display: block; overflow: auto; }
+      html, body { scrollbar-width: none; -ms-overflow-style: none; }
+      html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
       html body #mini-player { display: block !important; position: static;
         width: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
       #mini-drag { cursor: default !important; pointer-events: none; }
