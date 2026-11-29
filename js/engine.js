@@ -25,6 +25,7 @@
   let endedHandledSeq = -1; // one completion per actual playback run
   let currentId = null;
   let currentAutoplay = false;
+  let handoffRetrySeq = -1;
 
   let playbackTimer = null;
   let stallTimer = null;
@@ -133,6 +134,10 @@
         lastGoodTime = Math.max(lastGoodTime, getTime());
         armStallWatchdog();
       }
+    } else if (state === YT.PlayerState.CUED) {
+      // loadVideoById/playVideo can race the widget becoming ready in a hidden
+      // tab. Retry once only after the actual requested video is observable.
+      retryAutoplayHandoff();
     } else if (state === YT.PlayerState.ENDED) {
       finishTrack();
     } else {
@@ -171,8 +176,31 @@
     emit("ended", { seq });
   }
 
+  function retryAutoplayHandoff() {
+    if (!ytReady || !currentAutoplay || !currentId ||
+        playbackStartedSeq === loadSeq || handoffRetrySeq === loadSeq ||
+        !matchesCurrentVideo()) return;
+    const state = ytPlayer.getPlayerState();
+    if (state !== root.YT.PlayerState.CUED && state !== -1) return;
+    // Set before calling the widget: callbacks may be synchronous/re-entrant.
+    handoffRetrySeq = loadSeq;
+    ytPlayer.playVideo();
+  }
+
   function reconcilePlayback() {
     if (!ytReady || !currentId || !currentAutoplay) return;
+    if (matchesCurrentVideo()) {
+      const observed = ytPlayer.getPlayerState();
+      if (observed === root.YT.PlayerState.PLAYING && playbackStartedSeq !== loadSeq &&
+          Date.now() - lastLoadAt >= 1500) {
+        // Hidden tabs can miss PLAYING as well as ENDED. Confirm an observed
+        // start, otherwise the completion guard can never advance this load.
+        onStateChange({ data: observed });
+        return;
+      }
+      if ((observed === root.YT.PlayerState.CUED || observed === -1) &&
+          Date.now() - lastLoadAt >= 1500) retryAutoplayHandoff();
+    }
     if (endedFallbackDue()) {
       finishTrack();
       return;
