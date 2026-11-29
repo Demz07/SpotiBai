@@ -32,8 +32,16 @@ installs as a PWA.
   Piped/Invidious fallbacks); queries are sent to those services. If they are
   blocked, rate-limited or offline, the UI offers retry/direct YouTube search
   and link import instead of inventing results. No API key is embedded.
-- **Search** — instant filter across your queue with highlighted matches,
-  Enter plays the first result
+- **Search** — instant queue filtering with highlighted matches. While the
+  Search view has a nonempty query, next/previous, auto-advance, shuffle, repeat
+  and media/PiP controls use **only the matches**. Enter plays the first result.
+  A playing nonmatch switches to the first playable match; paused playback
+  remains paused. No matches stops playback rather than playing unrelated songs.
+  Leaving Search or clearing the query restores the full queue without
+  restarting the current song. The original queue/order and its normal shuffle
+  bag/history are preserved; search playback is temporary and not saved as a
+  replacement queue. YouTube discovery inside **Add songs** remains an explicit
+  search-and-enqueue flow, separate from this queue-filter playback mode.
 - **Your Library** — playlist hero header, list / compact / grid views,
   in-queue search, share & clear
 - **Now-playing bar** — art, transport, seek, shuffle, repeat, volume,

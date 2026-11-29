@@ -279,7 +279,7 @@
 
   function schedulePrefetch() {
     if (!isActive() || App.state.queue.length < 2) return;
-    const idx = core.predictNextIndex({
+    const idx = App.predictNextTrackIndex ? App.predictNextTrackIndex() : core.predictNextIndex({
       ids: App.state.queue.map((t) => t.id),
       currentIndex: App.state.currentIndex,
       shuffle: App.state.isShuffle,
