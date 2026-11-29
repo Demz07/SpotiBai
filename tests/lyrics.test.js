@@ -263,3 +263,28 @@ test("lyrics snapshot shares restored display settings and live changes without 
   assert.equal(reopened.lyrics.snapshot().options.size, "s");
   assert.equal(reopened.lyrics.snapshot().options.align, "center");
 });
+
+test("lyrics header separates full track identity from timing tools and keeps artwork/options functional", async (t) => {
+  const { w, App, lyrics, el } = setup(t, [song()]);
+  w.SB.art.youtubeThumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  await lyrics.refreshForCurrent(true);
+  assert.equal(el("lyr-title").textContent, "Song");
+  assert.equal(el("lyr-artist").textContent, "Singer");
+  assert.equal(el("lyr-art").hidden, false);
+  assert.ok(el("lyr-art").src.includes(App.state.queue[0].id));
+  const head = el("lyr-title").closest(".lyr-head");
+  assert.equal(head.children[0].className, "lyr-song-block");
+  assert.equal(head.children[1].className, "lyr-tools");
+  assert.equal(head.children[1].getAttribute("aria-label"), "Lyrics sync and display controls");
+  el("lyr-later").click();
+  assert.notEqual(el("lyr-offset").textContent, "0.0s");
+  el("lyr-opts-btn").click();
+  assert.equal(el("lyr-opts").hidden, false);
+  el("lyr-opts-done").click();
+  assert.equal(el("lyr-opts").hidden, true);
+  const css = fs.readFileSync(path.join(__dirname, "../css/styles.css"), "utf8");
+  assert.match(css, /\.lyr-head \{[^}]*flex-direction: column;[^}]*align-items: stretch;[^}]*flex: none;/);
+  for (const cls of ["lyr-title", "lyr-artist"]) {
+    assert.ok(css.match(new RegExp(`\\.${cls} \\{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;`)));
+  }
+});

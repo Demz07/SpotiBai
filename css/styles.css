@@ -1654,12 +1654,14 @@ body.panel-open .right-panel {
   overflow: hidden;
 }
 
+/* Track identity owns a full row; timing tools must never squeeze the title. */
 .lyr-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px 8px;
+  flex-direction: column;
+  align-items: stretch;
+  flex: none;
+  gap: 12px;
+  padding: 14px 14px 10px;
 }
 
 .lyr-song-block {
@@ -1670,8 +1672,8 @@ body.panel-open .right-panel {
 }
 
 .lyr-art {
-  width: 44px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
   border-radius: 6px;
   object-fit: cover;
   background: #333;
@@ -1679,31 +1681,39 @@ body.panel-open .right-panel {
 }
 
 .lyr-song-meta {
+  flex: 1;
   min-width: 0;
 }
 
 .lyr-title {
   font-weight: 700;
-  font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .lyr-artist {
   color: var(--subdued);
   font-size: 12.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
+  margin-top: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .lyr-tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
   flex: none;
 }
+.lyr-tools .lyr-tag { white-space: nowrap; }
+.lyr-tools .lyr-chip { min-width: 30px; min-height: 30px; white-space: nowrap; }
+.lyr-tools .aa { margin-left: auto; }
 
 .lyr-tag {
   background: var(--green);
@@ -1718,7 +1728,9 @@ body.panel-open .right-panel {
 .lyr-sync {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
 }
 
 .lyr-chip {
