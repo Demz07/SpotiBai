@@ -511,9 +511,11 @@
     applyArtToImg($id("np-art"), has ? track : null, "hqdefault");
     $id("np-art-ph").hidden = has;
     $id("np-title").textContent = has ? displayCase(track.title) : "SpotiBai";
+    $id("np-title").title = $id("np-title").textContent;
     $id("np-artist").textContent = has
       ? displayCase(track.artist)
       : "Add songs to start";
+    $id("np-artist").title = $id("np-artist").textContent;
 
     const playPath = state.isPlaying
       ? "M6 5h4v14H6zm8 0h4v14h-4z"
@@ -1812,6 +1814,14 @@
     SB.playlists?.init(App);
     wire();
     setupMediaSessionHandlers();
+    // Other floating panels follow the real height of wrapping mobile metadata.
+    const syncNowbarHeight = () => {
+      const height = Math.ceil($id("nowbar").getBoundingClientRect().height);
+      if (height > 0) document.documentElement.style.setProperty("--nowbar-h", `${height}px`);
+    };
+    if (root.ResizeObserver) new root.ResizeObserver(syncNowbarHeight).observe($id("nowbar"));
+    else root.addEventListener("resize", syncNowbarHeight);
+    syncNowbarHeight();
 
     const hour = new Date().getHours();
     $id("home-greeting").textContent =

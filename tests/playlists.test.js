@@ -10,15 +10,21 @@ const source = fs.readFileSync(path.join(__dirname, "../js/playlists.js"), "utf8
 const KEY = "spotibai:playlists";
 const track = { id: "UqyT8IEBkvY", title: "First song", artist: "Singer" };
 const other = { id: "OPf0YbXqDm0", title: "Second song", artist: "Other" };
-function setup(t, raw) {
+function setup(t, raw, options = {}) {
   const dom = new JSDOM(html, { url: "https://spotibai.test/", runScripts: "outside-only", pretendToBeVisual: true });
   t.after(() => dom.window.close());
   const w = dom.window;
   if (raw !== undefined) w.localStorage.setItem(KEY, raw);
   w.PlayerCore = core;
   w.SB = {};
+  const timers = new Map();
+  let timerId = 0;
+  w.setInterval = (fn) => { timers.set(++timerId, fn); return timerId; };
+  w.clearInterval = (id) => timers.delete(id);
+  const motion = { matches: !!options.reduced, addEventListener(type, fn) { this.changed = fn; } };
+  w.matchMedia = () => motion;
   const played = [], flashes = [];
-  const App = { displayCase: s => String(s || ""), flash: s => flashes.push(s), playSavedPlaylist: (...args) => played.push(args) };
+  const App = { state: { view: "library" }, displayCase: s => String(s || ""), flash: s => flashes.push(s), playSavedPlaylist: (...args) => played.push(args) };
   vm.runInContext(source, dom.getInternalVMContext());
   const playlists = w.SB.playlists;
   playlists.init(App);
@@ -33,7 +39,7 @@ function setup(t, raw) {
     el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
   }
   const open = id => w.document.querySelector(`.playlist-card[data-playlist-id="${id}"]`).click();
-  return { w, playlists, el, click, create, open, played, flashes };
+  return { w, playlists, el, click, create, open, played, flashes, timers, motion, App, tick: () => [...timers.values()].forEach(fn => fn()) };
 }
 
 test("create empty or song-seeded playlists, persist snapshots and restore on reload", t => {
@@ -92,7 +98,7 @@ test("blank/duplicate names report errors; malicious names and song labels stay 
   assert.match(el("playlist-status").textContent, /already exists/);
   assert.equal(playlists.getAll().length, 1);
   create('<img src=x onerror="alert(1)">', { ...track, title: "<script>bad</script>" });
-  assert.equal(el("playlist-list").querySelector("img"), null);
+  assert.equal(el("playlist-list").querySelector("strong img"), null);
   assert.equal(el("playlist-list").querySelector("script"), null);
   assert.equal(playlists.getAll().length, 2);
 });
@@ -156,4 +162,81 @@ test("500-song and 100-playlist limits are enforced without changing stored data
   full.create("One more", track);
   assert.match(full.el("playlist-status").textContent, /100/);
   assert.equal(full.playlists.getAll().length, 100);
+});
+
+test("playlist cards rotate all saved covers with bounded image layers and a single pausable timer", t => {
+  const { w, create, playlists, el, tick, timers } = setup(t);
+  create("Covers", track);
+  const id = playlists.getAll()[0].id;
+  playlists.openPicker(other);
+  el("playlist-body").querySelector(`[data-playlist-id="${id}"]`).click();
+  const third = { id: "fJ9rUzIMcZQ", title: "Third song", artist: "Singer" };
+  playlists.openPicker(third);
+  el("playlist-body").querySelector(`[data-playlist-id="${id}"]`).click();
+  assert.equal(timers.size, 1);
+  const stage = el("playlist-list").querySelector(".playlist-artwork");
+  assert.equal(stage.querySelector("img").dataset.trackId, track.id);
+  for (const expected of [other.id, third.id, track.id]) {
+    tick();
+    const next = stage.querySelector("img:not(.is-current)");
+    assert.equal(next.dataset.trackId, expected);
+    assert.equal(stage.querySelectorAll("img").length, 2);
+    next.dispatchEvent(new w.Event("load"));
+    assert.equal(stage.querySelector("img.is-current").dataset.trackId, expected);
+  }
+  el("playlist-motion").click();
+  assert.equal(timers.size, 0);
+  assert.equal(el("playlist-motion").getAttribute("aria-pressed"), "true");
+  el("playlist-motion").click();
+  assert.equal(timers.size, 1);
+});
+
+test("saved playlist detail has separate full title/artist, each song thumbnail, and a fading header", t => {
+  const { create, playlists, open, el, click } = setup(t);
+  create("Artwork playlist", track);
+  open(playlists.getAll()[0].id);
+  assert.ok(el("playlist-dialog").classList.contains("has-playlist-art"));
+  assert.equal(el("playlist-dialog-art").querySelector("img").dataset.trackId, track.id);
+  const row = el("playlist-body").querySelector(".playlist-song");
+  assert.equal(row.querySelector(".playlist-song-title").textContent, track.title);
+  assert.equal(row.querySelector(".playlist-song-artist").textContent, track.artist);
+  assert.equal(row.querySelector("img").dataset.trackId, track.id);
+  click("Delete playlist");
+  assert.equal(el("playlist-dialog-art").children.length, 0, "song/confirmation screens never retain a stale hero");
+  assert.equal(el("playlist-dialog").classList.contains("has-playlist-art"), false);
+});
+
+test("cover rotation respects reduced motion, hidden tabs, off-route cards and stale image callbacks", t => {
+  const raw = JSON.stringify({ v: 1, playlists: [{ id: "covers", name: "Covers", tracks: [track, other] }] });
+  const reduced = setup(t, raw, { reduced: true });
+  assert.equal(reduced.timers.size, 0);
+  const { w, el, tick, timers, App } = setup(t, raw);
+  const stage = el("playlist-list").querySelector(".playlist-artwork");
+  App.state.view = "home"; tick();
+  assert.equal(stage.querySelectorAll("img").length, 1);
+  App.state.view = "library"; tick();
+  const next = stage.querySelector("img:not(.is-current)");
+  const late = next.onload;
+  el("playlist-motion").click(); late();
+  assert.equal(stage.querySelector("img.is-current").dataset.trackId, track.id);
+  el("playlist-motion").click();
+  Object.defineProperty(w.document, "hidden", { configurable: true, value: true });
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  assert.equal(timers.size, 0);
+  Object.defineProperty(w.document, "hidden", { configurable: true, value: false });
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  assert.equal(timers.size, 1);
+});
+
+test("official playlist artwork falls back once to video thumbnail then to a safe placeholder", t => {
+  const { w, playlists, el, create } = setup(t);
+  w.SB.art = { officialArtFor: () => "https://example.test/cover.jpg", youtubeThumb: () => "https://example.test/thumb.jpg" };
+  create("Fallback", track);
+  const img = el("playlist-list").querySelector("img");
+  assert.equal(img.src, "https://example.test/cover.jpg");
+  img.dispatchEvent(new w.Event("error"));
+  assert.equal(img.src, "https://example.test/thumb.jpg");
+  img.dispatchEvent(new w.Event("error"));
+  assert.equal(img.hidden, true);
+  assert.equal(playlists.getAll()[0].tracks[0].id, track.id);
 });

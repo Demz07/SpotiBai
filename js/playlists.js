@@ -10,6 +10,73 @@
   const tracksFor = (tracks) => root.PlayerCore.parseSavedQueue(JSON.stringify({ tracks: Array.isArray(tracks) ? tracks.slice(0, 500) : [] }))?.tracks || [];
   const songCount = (n) => `${n} song${n === 1 ? "" : "s"}`;
   const copy = (value) => JSON.parse(JSON.stringify(value));
+  const covers = new Set();
+  let coverTimer = null, coversPaused = false, motion;
+  function coverImage(track, className = "") {
+    const img = node("img", undefined, className);
+    img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.draggable = false;
+    const fallback = SB.art?.youtubeThumb?.(track.id, "hqdefault") || `https://i.ytimg.com/vi/${track.id}/hqdefault.jpg`;
+    const official = SB.art?.officialArtFor?.(track.id);
+    img.dataset.trackId = track.id;
+    img.dataset.quality = "hqdefault";
+    img.dataset.official = official ? "1" : "0";
+    img.onerror = () => {
+      if (img.dataset.official === "1") {
+        img.dataset.official = "0"; img.src = fallback;
+      } else { img.hidden = true; }
+    };
+    img.src = official || fallback;
+    return img;
+  }
+  function artwork(tracks, kind) {
+    const stage = node("div", undefined, `playlist-artwork playlist-artwork-${kind}`);
+    stage.setAttribute("aria-hidden", "true");
+    stage.append(node("span", "♫", "playlist-art-placeholder"));
+    if (!tracks.length) return stage;
+    const first = coverImage(tracks[0], "is-current");
+    stage.append(first);
+    if (tracks.length > 1) covers.add({ stage, tracks, index: 0, active: first, kind, request: 0 });
+    return stage;
+  }
+  function rotateCovers() {
+    if (document.hidden || coversPaused || motion?.matches) return;
+    for (const cover of covers) {
+      if (!cover.stage.isConnected) { covers.delete(cover); continue; }
+      if (cover.kind === "card" && (App.state?.view !== "library" || el("playlist-dialog").open)) continue;
+      if (cover.kind === "card") {
+        const rect = cover.stage.getBoundingClientRect();
+        const bounds = el("playlist-list").getBoundingClientRect();
+        if (rect.width > 0 && (rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= 0 || rect.top >= root.innerHeight)) continue;
+      }
+      if (cover.stage.matches(":hover") || cover.stage.parentElement?.matches(":focus-visible")) continue;
+      cover.index = (cover.index + 1) % cover.tracks.length;
+      const pending = cover.stage.querySelector("img:not(.is-current)");
+      if (pending) { pending.onload = pending.onerror = null; pending.remove(); }
+      const request = ++cover.request;
+      const next = coverImage(cover.tracks[cover.index]);
+      next.loading = "eager";
+      const reveal = () => {
+        if (!cover.stage.isConnected || request !== cover.request || next.hidden) return;
+        cover.active.classList.remove("is-current");
+        next.classList.add("is-current");
+        cover.active = next;
+      };
+      next.onload = reveal;
+      cover.stage.append(next);
+      if (next.complete && next.naturalWidth) reveal();
+    }
+  }
+  function syncCoverTimer() {
+    if (coverTimer !== null) root.clearInterval(coverTimer);
+    coverTimer = null;
+    for (const cover of covers) ++cover.request; // Ignore late frames after pause/hide/screen changes.
+    if (!document.hidden && !coversPaused && !motion?.matches && covers.size) coverTimer = root.setInterval(rotateCovers, 4500);
+  }
+  function clearDetailArt() {
+    el("playlist-dialog-art").replaceChildren();
+    el("playlist-dialog").classList.remove("has-playlist-art", "has-cover-carousel");
+    for (const cover of covers) if (cover.kind === "header") { ++cover.request; covers.delete(cover); }
+  }
   function load() {
     try {
       const data = JSON.parse(root.localStorage.getItem(KEY));
@@ -41,12 +108,15 @@
   function status(text) { el("playlist-status").textContent = text; }
   function close() {
     const d = el("playlist-dialog");
+    clearDetailArt(); syncCoverTimer();
     if (d.open) { if (typeof d.close === "function") d.close(); else d.removeAttribute("open"); }
     const target = focusReturn?.isConnected ? focusReturn : el("playlist-create");
     target?.focus({ preventScroll: true });
   }
   function screen(title, description = "") {
     const d = el("playlist-dialog");
+    clearDetailArt(); syncCoverTimer();
+    d.scrollTop = 0;
     if (!d.open) focusReturn = document.activeElement;
     el("playlist-dialog-title").textContent = title;
     el("playlist-description").textContent = description;
@@ -116,6 +186,12 @@
   function openPlaylist(id) {
     const p = lists.find((list) => list.id === id); if (!p) return;
     const body = screen(p.name, `${songCount(p.tracks.length)} · Saved on this device`);
+    if (p.tracks.length) {
+      el("playlist-dialog-art").append(artwork(p.tracks, "header"));
+      el("playlist-dialog").classList.add("has-playlist-art");
+      el("playlist-dialog").classList.toggle("has-cover-carousel", p.tracks.length > 1);
+      syncCoverTimer();
+    }
     const tools = node("div", undefined, "playlist-detail-tools");
     const play = button("Play playlist", () => { close(); App.playSavedPlaylist(copy(p.tracks), 0, p.name); }, "pill-btn primary"); play.disabled = !p.tracks.length;
     tools.append(play, button("Delete playlist", () => confirmAction("Delete playlist?", `Delete “${p.name}”? Songs stay in your queue and other playlists.`, () => {
@@ -125,7 +201,13 @@
     if (!p.tracks.length) body.append(node("p", "This playlist is empty. Use a song’s three-dot button to add it here.", "playlist-empty"));
     p.tracks.forEach((track, index) => {
       const row = node("div", undefined, "playlist-song");
-      const playSong = button(`${App.displayCase(track.title)} — ${App.displayCase(track.artist)}`, () => { close(); App.playSavedPlaylist(copy(p.tracks), index, p.name); });
+      const playSong = button("", () => { close(); App.playSavedPlaylist(copy(p.tracks), index, p.name); }, "playlist-song-play");
+      const art = node("span", undefined, "playlist-song-art");
+      art.setAttribute("aria-hidden", "true");
+      art.append(node("span", "♫", "playlist-art-placeholder"), coverImage(track));
+      const meta = node("span", undefined, "playlist-song-meta");
+      meta.append(node("span", App.displayCase(track.title), "playlist-song-title"), node("span", App.displayCase(track.artist), "playlist-song-artist"));
+      playSong.append(art, meta);
       const more = button("", () => openSong(track, { playlistId: id }), "icon-btn song-more");
       more.innerHTML = dots; more.setAttribute("aria-label", `Options for ${App.displayCase(track.title)}`); more.setAttribute("aria-haspopup", "dialog");
       row.append(playSong, more); body.append(row);
@@ -133,16 +215,33 @@
   }
   function render() {
     const container = el("playlist-list"); if (!container) return;
+    for (const cover of covers) if (cover.kind === "card") { ++cover.request; covers.delete(cover); }
     container.replaceChildren();
     if (!lists.length) container.append(node("p", "Save your favorites into playlists of your own.", "playlist-empty"));
     lists.forEach((p) => {
       const b = button("", () => openPlaylist(p.id), "playlist-card");
-      b.append(node("strong", p.name), node("span", songCount(p.tracks.length))); b.dataset.playlistId = p.id;
+      b.append(artwork(p.tracks, "card"), node("strong", p.name), node("span", songCount(p.tracks.length))); b.dataset.playlistId = p.id;
       container.append(b);
     });
+    el("playlist-motion").hidden = !lists.some((p) => p.tracks.length > 1);
+    syncCoverTimer();
   }
   function init(app) {
-    App = app; load(); render();
+    App = app;
+    motion = root.matchMedia?.("(prefers-reduced-motion: reduce)");
+    motion?.addEventListener?.("change", syncCoverTimer);
+    document.addEventListener("visibilitychange", syncCoverTimer);
+    const toggleCovers = () => {
+      coversPaused = !coversPaused;
+      for (const id of ["playlist-motion", "playlist-dialog-motion"]) {
+        el(id).setAttribute("aria-pressed", String(coversPaused));
+        el(id).textContent = coversPaused ? "Resume covers" : "Pause covers";
+      }
+      syncCoverTimer();
+    };
+    el("playlist-motion").onclick = toggleCovers;
+    el("playlist-dialog-motion").onclick = toggleCovers;
+    load(); render();
     el("playlist-create").onclick = () => { const body = screen("Create playlist", "Give your new playlist a name."); createForm(body).focus(); };
     el("playlist-dialog-close").onclick = close;
     el("playlist-dialog").addEventListener("cancel", (e) => { e.preventDefault(); close(); });

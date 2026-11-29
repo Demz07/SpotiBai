@@ -100,8 +100,17 @@ installs as a PWA.
   storage/quota errors are shown rather than pretending the save succeeded.
   Clearing site data removes these local playlists. A full 500-song queue must
   have space available before songs missing from a playlist can be played.
-- **Now-playing bar** — art, transport, seek, shuffle, repeat, volume,
-  queue & lyrics panel toggles
+- **Playlist artwork** — each saved-playlist card rotates through its songs'
+  thumbnails with a crossfade and swipeable card rail. The playlist detail view
+  has a cover-to-background fade above its name and a thumbnail beside each
+  song's separate title/artist lines. One shared timer keeps at most two images
+  per carousel; off-route/offscreen cards and hidden tabs do not advance.
+  **Pause covers / Resume covers** and reduced-motion support stop rotation.
+  Official artwork falls back to video thumbnails and then a neutral music icon.
+- **Now-playing bar** — readable wrapping title/artist metadata with cover art,
+  transport, seek, shuffle, repeat, volume, queue & lyrics toggles. Phones/tablets
+  give the song information a full row above controls; panel offsets track the
+  actual bar height rather than covering long metadata.
 - **Right panel** — “Now playing” queue and full **synced lyrics** view
 - **Bottom tab bar** — native-app style navigation on phones: Home · Search ·
   Library · Add · Float, with safe-area (notch) support; the sidebar takes over on

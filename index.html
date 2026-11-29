@@ -443,7 +443,7 @@
             </div>
 
             <section class="user-playlists" aria-labelledby="playlist-library-title">
-              <div class="playlist-library-head"><h2 id="playlist-library-title">Your playlists</h2><button id="playlist-create" class="pill-btn ghost compact" type="button">+ Create playlist</button></div>
+              <div class="playlist-library-head"><h2 id="playlist-library-title">Your playlists</h2><div class="playlist-library-actions"><button id="playlist-motion" type="button" aria-pressed="false">Pause covers</button><button id="playlist-create" class="pill-btn ghost compact" type="button">+ Create playlist</button></div></div>
               <div id="playlist-list" class="playlist-list"></div>
               <p id="playlist-playback" hidden><span id="playlist-playback-name"></span> <button id="playlist-playback-end" type="button">Use full queue</button></p>
             </section>
@@ -988,7 +988,8 @@
     </div>
 
     <dialog id="playlist-dialog" class="playlist-dialog" aria-labelledby="playlist-dialog-title" aria-describedby="playlist-description">
-      <header><h2 id="playlist-dialog-title">Playlists</h2><button id="playlist-dialog-close" class="icon-btn" type="button" aria-label="Close playlist dialog">✕</button></header>
+      <div id="playlist-dialog-art" aria-hidden="true"></div>
+      <header><h2 id="playlist-dialog-title">Playlists</h2><button id="playlist-dialog-motion" type="button" aria-pressed="false">Pause covers</button><button id="playlist-dialog-close" class="icon-btn" type="button" aria-label="Close playlist dialog">✕</button></header>
       <p id="playlist-description"></p>
       <div id="playlist-body"></div>
       <p id="playlist-status" role="status" aria-live="polite"></p>
