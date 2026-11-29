@@ -105,7 +105,8 @@ installs as a PWA.
   has a cover-to-background fade above its name and a thumbnail beside each
   song's separate title/artist lines. One shared timer keeps at most two images
   per carousel; off-route/offscreen cards and hidden tabs do not advance.
-  **Pause covers / Resume covers** and reduced-motion support stop rotation.
+  Cover rotation respects reduced-motion preferences; no pause controls clutter
+  the Library or playlist header.
   Official artwork falls back to video thumbnails and then a neutral music icon.
 - **Now-playing bar** — readable wrapping title/artist metadata with cover art,
   transport, seek, shuffle, repeat, volume, queue & lyrics toggles. Phones/tablets
