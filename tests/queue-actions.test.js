@@ -557,13 +557,21 @@ test("playlist playback adds missing songs once, preserves main history, and cle
   assert.deepEqual(Array.from(App.getPlaybackIndices()), [0]);
 });
 
-test("full queue rejects missing playlist songs atomically; Search exits a playlist playback scope", async (t) => {
+test("full queue rejects missing playlist songs atomically; browsing Search preserves playlist scope", async (t) => {
   const { App, el, w } = await setup(t);
   const original = App.state.queue.slice();
   App.playSavedPlaylist([original[2], original[0]], 0, "Subset");
+  const seq = w.SB.engine.seq;
   w.document.querySelector('.nav-item[data-view="search"]').click();
+  assert.equal(el("playlist-playback").hidden, false);
+  assert.equal(App.getPlaybackIndices().length, 2);
+  el("global-search").value = "Match";
+  el("global-search").dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.equal(w.SB.engine.seq, seq);
+  assert.equal(App.getPlaybackIndices().length, 2);
+  el("search-results").querySelector('.tr[data-idx="0"]').click();
   assert.equal(el("playlist-playback").hidden, true);
-  assert.equal(App.getPlaybackIndices().length, 4);
+  assert.equal(App.getPlaybackIndices().length, 2);
   App.state.queue = Array.from({ length: 500 }, (_, i) => ({ id: `a${String(i).padStart(10, "0")}`, title: "Song", artist: "Artist" }));
   App.state.currentIndex = 0;
   App.renderAll();

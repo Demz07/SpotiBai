@@ -249,7 +249,9 @@ async function main() {
   const hits = doc.querySelectorAll("#search-results .tr");
   check("search finds 1 match", hits.length === 1, `got ${hits.length}`);
   check("search highlights match", !!hits[0] && !!hits[0].querySelector("mark.pl-hit"));
-  check("search playback scope is the matching track", window.SB.engine.currentId === "OPf0YbXqDm0" && window.App.getPlaybackIndices().length === 1);
+  check("search keeps current song and full playback scope", window.SB.engine.currentId === "UqyT8IEBkvY" && window.App.getPlaybackIndices().length === 4);
+  hits[0].click();
+  check("explicit result choice activates matching playback", window.SB.engine.currentId === "OPf0YbXqDm0" && window.App.getPlaybackIndices().length === 1);
   check("search does not replace original queue", window.App.state.queue.length === 4);
 
 

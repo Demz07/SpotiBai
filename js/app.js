@@ -52,6 +52,7 @@
   let toastTimer = null;
   let lastVolume = 80;
   let searchPlaybackKey = "";
+  let searchPlaybackQuery = "";
   let searchShuffleBag = [];
   let searchPlayHistory = [];
   let selectionMode = false;
@@ -233,7 +234,7 @@
     return head;
   }
 
-  function rowPlayButton(idx, isActive) {
+  function rowPlayButton(idx, isActive, fromSearch = false) {
     const btn = document.createElement("button");
     btn.className = "row-play";
     btn.type = "button";
@@ -241,12 +242,12 @@
     btn.innerHTML = isActive && state.isPlaying ? SVG_ROW_PAUSE : SVG_ROW_PLAY;
     btn.onclick = (e) => {
       e.stopPropagation();
-      activateIndex(idx);
+      activateIndex(idx, fromSearch);
     };
     return btn;
   }
 
-  function buildRow(track, idx, query, inLibrary = false) {
+  function buildRow(track, idx, query, inLibrary = false, fromSearch = false) {
     const selecting = inLibrary && selectionMode;
     const isActive = idx === state.currentIndex;
     const row = document.createElement("div");
@@ -263,14 +264,14 @@
       : track.checking
         ? "Checking this song…"
         : `${displayCase(track.artist)} - ${displayCase(track.title)}`;
-    row.onclick = () => selecting ? toggleSelectedTrack(track.id) : activateIndex(idx);
+    row.onclick = () => selecting ? toggleSelectedTrack(track.id) : activateIndex(idx, fromSearch);
     row.onkeydown = (e) => {
       if (e.target !== row) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         e.stopPropagation();
         if (selecting) toggleSelectedTrack(track.id);
-        else activateIndex(idx);
+        else activateIndex(idx, fromSearch);
       }
     };
 
@@ -294,7 +295,7 @@
       check.onclick = (e) => e.stopPropagation();
       check.onchange = () => toggleSelectedTrack(track.id);
       idxCell.appendChild(check);
-    } else idxCell.append(num, bars, rowPlayButton(idx, isActive));
+    } else idxCell.append(num, bars, rowPlayButton(idx, isActive, fromSearch));
 
     /* art + title */
     const titleCell = document.createElement("div");
@@ -450,11 +451,11 @@
     $id("search-results-block").hidden = !q;
     if (!q) return;
     const hits = core.filterTrackIndices(state.queue, q);
-    $id("search-playback-note").textContent = isSearchPlayback()
-      ? hits.length
-        ? "Playback is limited to these search matches. Leave Search or clear the query to restore the full queue."
-        : "No matching songs — playback stopped. Clear the query or leave Search to use your queue."
-      : "Leave Search or clear the query to use the full queue.";
+    $id("search-playback-note").textContent = !hits.length
+      ? "No matching songs. Your current playback continues unchanged."
+      : isSearchPlayback() && searchPlaybackQuery === q
+        ? "Playing your selected search matches. Choose a song to play; typing never changes playback."
+        : "Choose a song to play. Searching does not interrupt your current music.";
     $id("search-results-count").textContent = `${hits.length}/${state.queue.length}`;
     $id("search-no-results").hidden = hits.length > 0;
     const table = $id("search-results");
@@ -462,7 +463,7 @@
     if (hits.length) {
       table.appendChild(buildTableHead());
       const frag = document.createDocumentFragment();
-      hits.forEach((idx) => frag.appendChild(buildRow(state.queue[idx], idx, q)));
+      hits.forEach((idx) => frag.appendChild(buildRow(state.queue[idx], idx, q, false, true)));
       table.appendChild(frag);
     }
   }
@@ -607,7 +608,7 @@
 
   /* Full render — safe to call any time the queue may have changed. */
   function renderAll() {
-    if (syncPlaybackScope()) return;
+    syncPlaybackScope();
     renderCounts();
     renderHome();
     renderSearch();
@@ -665,14 +666,15 @@
   /* ============================================================
      TRANSPORT
      ============================================================ */
-  /* Search is a temporary traversal scope, never a replacement queue. */
+  /* Browsing is independent of playback. Only choosing a result captures a
+     temporary search traversal scope; typing never replaces that selection. */
   function isSearchPlayback() {
-    return state.view === "search" && !!state.searchQuery.trim();
+    return !!searchPlaybackQuery;
   }
 
   function getPlaybackIndices() {
     return isSearchPlayback()
-      ? core.filterTrackIndices(state.queue, state.searchQuery.trim())
+      ? core.filterTrackIndices(state.queue, searchPlaybackQuery)
       : playlistPlaybackIds
         ? playlistPlaybackIds.map((id) => state.queue.findIndex((t) => t.id === id)).filter((i) => i >= 0)
         : state.queue.map((_, i) => i);
@@ -687,32 +689,16 @@
   }
 
   function syncPlaybackScope() {
-    const indices = getPlaybackIndices();
+    if (state.view !== "search" || !state.searchQuery.trim()) searchPlaybackQuery = "";
     const key = isSearchPlayback()
-      ? JSON.stringify([
-          state.searchQuery.trim(),
-          indices.map((i) => state.queue[i].id),
-        ])
+      ? JSON.stringify([searchPlaybackQuery, getPlaybackIndices().map((i) => state.queue[i].id)])
       : "";
-    if (key === searchPlaybackKey) return false;
+    if (key === searchPlaybackKey) return;
     searchPlaybackKey = key;
     searchShuffleBag = [];
     searchPlayHistory = [];
     state.consecutiveErrorCount = 0;
-    if (!isSearchPlayback()) return false;
-    if (
-      indices.includes(state.currentIndex) &&
-      !state.queue[state.currentIndex].failed &&
-      (!SB.engine.isReady() || SB.engine.currentId)
-    )
-      return false;
-    const index = indices.find((i) => !state.queue[i].failed);
-    if (index === undefined) {
-      stopPlayback();
-      return false;
-    }
-    playTrack(index, { autoplay: state.isPlaying, recordHistory: false });
-    return true; // playTrack already rendered the new scope.
+    // Scope bookkeeping must never load, seek, stop or pause the current song.
   }
 
   function predictNextTrackIndex() {
@@ -772,12 +758,16 @@
     // in the engine and does not require animation frames.
   }
 
-  function activateIndex(idx) {
-    endPlaylistPlayback();
+  function activateIndex(idx, fromSearch = false) {
     const track = state.queue[idx];
     if (!track) return;
+    endPlaylistPlayback();
+    searchPlaybackQuery = fromSearch ? state.searchQuery.trim() : "";
+    syncPlaybackScope();
     if (idx === state.currentIndex && SB.engine.currentId === track.id) {
       togglePlay();
+      renderSearch();
+      renderRpQueue();
       return;
     }
     if (track.failed) track.failed = false; // manual retry
@@ -1123,7 +1113,6 @@
   function showView(name, opts) {
     opts = opts || {};
     if (!["home", "search", "library"].includes(name)) return;
-    if (name === "search") endPlaylistPlayback();
     state.view = name;
     syncPlaybackScope();
     renderSearch();
@@ -1556,7 +1545,7 @@
 
   function setSearchQuery(q) {
     state.searchQuery = String(q || "");
-    if (syncPlaybackScope()) return;
+    syncPlaybackScope();
     renderSearch();
     renderRpQueue();
   }
@@ -1600,11 +1589,8 @@
         } else gs.blur();
       } else if (e.key === "Enter") {
         e.preventDefault();
-        const hits = core.filterTrackIndices(state.queue, state.searchQuery.trim());
-        if (hits.length) {
-          activateIndex(hits[0]);
-          gs.blur();
-        }
+        // Enter submits/focuses results, never implicitly plays the first one.
+        $id("search-results").querySelector(".tr")?.focus();
       }
     });
     $id("global-search-clear").onclick = (e) => {
