@@ -24,6 +24,11 @@ installs as a PWA.
   **Vinyl**, **Square**, or **No cover**, and choose **Show lyrics / Hide lyrics**
   under **Lyrics visibility**, then tap **Open floating window**. For lyrics only,
   choose **No cover** with **Show lyrics**.
+  Choose **Window layout → Portrait** (stacked lyrics below) or **Landscape**
+  (lyrics at the side). Desktop Document PiP also has a layout selector inside
+  the window; the choice is saved and shared with the launcher. A small local
+  SpotiBai logo and brand name appear in both the desktop window and mobile
+  video PiP, without a network-dependent branding image.
   Switch tabs/apps, or move the browser-managed window to another monitor.
   Document PiP keeps the interactive controls and clickable synced lyrics;
   its **Show lyrics / Hide lyrics** button changes the display inside the floating
@@ -207,6 +212,14 @@ The launcher detects browser APIs, not screen width or user-agent strings.
   Loaded images redraw immediately without waiting for the background interval;
   late artwork from another song or a closed window is ignored. **Square** shows
   a larger thumbnail; **No cover** deliberately hides it.
+- Native video PiP on mobile/tablets renders a portrait or landscape canvas
+  according to the saved launcher layout. Landscape places lyrics beside the
+  cover/track information; portrait stacks them. Change layout in the source
+  app's Float options (native video PiP cannot host clickable HTML settings).
+  We request matching desktop window dimensions and redraw native capture on
+  layout changes without creating a second stream/audio source. The browser/OS
+  controls actual PiP size/aspect ratio and may require closing/reopening PiP
+  to reflect a changed ratio; a site cannot force phone orientation or OS bounds.
 - Some mobile browsers (including Safari versions without canvas-based PiP)
   cannot provide this view. Installing the PWA does not grant missing PiP APIs.
 - YouTube remains the only audio source in the original tab. Browser/OS power

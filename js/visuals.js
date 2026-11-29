@@ -10,7 +10,7 @@
   const modes = ["vinyl", "square", "hidden"];
   const reduced = root.matchMedia("(prefers-reduced-motion: reduce)");
   let App;
-  let prefs = { art: "vinyl", lyrics: true };
+  let prefs = { art: "vinyl", lyrics: true, layout: "portrait" };
   let collageKey = null;
   let collageTracks = [];
   let collageOffset = 0;
@@ -294,6 +294,17 @@
     SB.pip?.refresh?.();
   }
 
+  function setLayout(layout) {
+    if (!["portrait", "landscape"].includes(layout)) return;
+    prefs.layout = layout;
+    el("mini-player").dataset.layout = layout;
+    el("mini-layout").value = layout;
+    el("pip-layout").value = layout;
+    save();
+    SB.pip?.refreshLayout?.();
+    updateLyrics();
+  }
+
   function init(app) {
     App = app;
     try {
@@ -301,6 +312,7 @@
       if (saved && typeof saved === "object") {
         if (modes.includes(saved.art)) prefs.art = saved.art;
         if (typeof saved.lyrics === "boolean") prefs.lyrics = saved.lyrics;
+        if (["portrait", "landscape"].includes(saved.layout)) prefs.layout = saved.layout;
       }
     } catch (e) {}
     el("mini-prev").onclick = () => App.prevTrack();
@@ -308,6 +320,7 @@
     el("mini-play").onclick = () => App.togglePlay();
     el("mini-retry").onclick = () => SB.lyrics.refreshForCurrent(true);
     el("mini-lyrics-toggle").onclick = () => setLyricsVisible(!prefs.lyrics);
+    el("mini-layout").onchange = () => setLayout(el("mini-layout").value);
     el("mini-close").onclick = () => {
       SB.pip?.close();
     };
@@ -360,6 +373,7 @@
       reduced.addEventListener("change", scheduleCollage);
     setMode(prefs.art);
     setLyricsVisible(prefs.lyrics);
+    setLayout(prefs.layout);
     syncVisibility();
   }
 
@@ -375,5 +389,7 @@
     getMode: () => prefs.art,
     setLyricsVisible,
     getLyricsVisible: () => prefs.lyrics,
+    setLayout,
+    getLayout: () => prefs.layout,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

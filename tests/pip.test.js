@@ -12,7 +12,7 @@ const sources = ["visuals", "pip"].map((name) =>
 
 function setup(
   t,
-  { kind = "document", width = 1440, reject, deferred, secure = true } = {},
+  { kind = "document", width = 1440, reject, deferred, secure = true, prefs } = {},
 ) {
   const dom = new JSDOM(html, {
     url: "https://spotibai.test/",
@@ -26,6 +26,11 @@ function setup(
   const drawn = [];
   const images = [];
   const drawnImages = [];
+  const textPositions = [];
+  const canvases = [];
+  const requestedSizes = [];
+  const resized = [];
+  if (prefs) w.localStorage.setItem("spotibai:mini-player", JSON.stringify(prefs));
   let frames = 0;
   w.Image = class {
     constructor() { images.push(this); }
@@ -101,7 +106,8 @@ function setup(
   let requested = 0;
   if (kind === "document") {
     w.documentPictureInPicture = {
-      requestWindow: async () => {
+      requestWindow: async (size) => {
+        requestedSizes.push(size);
         ++requested;
         if (reject) throw reject;
         if (deferred) await deferred;
@@ -110,6 +116,7 @@ function setup(
           { url: "https://spotibai.test/", pretendToBeVisual: true },
         );
         const win = pipDom.window;
+        win.resizeTo = (width, height) => resized.push({ width, height });
         win.closed = false;
         installTimers(win);
         const dispose = win.close.bind(win);
@@ -135,13 +142,19 @@ function setup(
           if (key in obj) return obj[key];
           if (key === "measureText")
             return (text) => ({ width: text.length * 8 });
-          if (key === "fillText") return (text) => drawn.push(text);
+          if (key === "fillText") return (text, x, y) => {
+            drawn.push(text);
+            textPositions.push({ text, x, y, font: obj.font, color: obj.fillStyle });
+          };
           if (key === "drawImage") return (...args) => drawnImages.push(args);
           return () => {};
         },
       },
     );
-    w.HTMLCanvasElement.prototype.getContext = () => ctx;
+    w.HTMLCanvasElement.prototype.getContext = function () {
+      if (!canvases.includes(this)) canvases.push(this);
+      return ctx;
+    };
     w.HTMLCanvasElement.prototype.captureStream = () => {
       captures++;
       return {
@@ -202,6 +215,10 @@ function setup(
     drawn,
     images,
     drawnImages,
+    textPositions,
+    canvases,
+    requestedSizes,
+    resized,
     windows,
     timers,
     pip: w.SB.pip,
@@ -609,4 +626,86 @@ test("desktop floating document hides scrollbar chrome without disabling scrolli
   const css = fs.readFileSync(path.join(__dirname, "../css/styles.css"), "utf8");
   assert.match(css, /\.mini-lyrics \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/);
   assert.match(css, /\.mini-lyrics::-webkit-scrollbar \{\s*display: none;/);
+});
+
+test("desktop PiP requests the selected orientation, has small branding and switches layout in its own document", async (t) => {
+  const { w, pip, windows, requestedSizes, resized, calls, metrics, el } = setup(t, { prefs: { layout: "landscape" } });
+  await pip.open();
+  assert.equal(requestedSizes[0].width, 740);
+  assert.equal(requestedSizes[0].height, 460);
+  const doc = windows[0].document;
+  const original = doc.getElementById("mini-player");
+  assert.equal(original.dataset.layout, "landscape");
+  assert.ok(doc.querySelector(".mini-brand-logo circle"));
+  assert.equal(doc.querySelector(".mini-brand-name").textContent, "SpotiBai");
+  assert.ok(doc.querySelector(".mini-main + .mini-lyrics-pane #mini-lyrics"));
+  const before = calls.length;
+  const select = doc.getElementById("mini-layout");
+  select.value = "portrait";
+  select.dispatchEvent(new windows[0].Event("change"));
+  assert.equal(original.dataset.layout, "portrait");
+  assert.equal(el("pip-layout").value, "portrait");
+  assert.deepEqual(resized.at(-1), { width: 330, height: 680 });
+  assert.equal(calls.length, before, "layout does not touch playback or issue duplicate lyrics requests");
+  assert.equal(metrics().requested, 1);
+  assert.equal(doc.getElementById("mini-player"), original);
+  await pip.close();
+  await pip.open();
+  assert.equal(requestedSizes[1].width, 330);
+  assert.equal(windows[1].document.getElementById("mini-layout").value, "portrait");
+  assert.equal(JSON.parse(w.localStorage.getItem("spotibai:mini-player")).layout, "portrait");
+});
+
+test("a denied desktop resize still updates the content layout and retains controls/lyrics", async (t) => {
+  const { w, pip, windows } = setup(t);
+  await pip.open();
+  windows[0].resizeTo = () => { throw new Error("OS refused resize"); };
+  assert.doesNotThrow(() => w.SB.visuals.setLayout("landscape"));
+  const doc = windows[0].document;
+  assert.equal(doc.getElementById("mini-player").dataset.layout, "landscape");
+  assert.ok(doc.getElementById("mini-next"));
+  assert.equal(doc.querySelector("#mini-lyrics .active").textContent, "Current lyric");
+});
+
+test("mobile/tablet video and WebKit PiP render portrait or side-by-side landscape without replacing the stream", async (t) => {
+  for (const kind of ["video", "webkit"]) {
+    const { w, pip, el, canvases, textPositions, drawn, metrics, images } = setup(t, { kind, width: 820 });
+    await pip.open();
+    const canvas = canvases[0];
+    const video = w.document.querySelector(".pip-video-source");
+    const originalStream = video.srcObject;
+    assert.ok(canvas.height > canvas.width);
+    assert.equal(textPositions.find((row) => row.text === "Current lyric").x, 320);
+    assert.ok(drawn.includes("SpotiBai"));
+    images[0].load();
+    textPositions.length = 0;
+    el("bn-pip").click();
+    el("pip-layout").value = "landscape";
+    el("pip-layout").dispatchEvent(new w.Event("change"));
+    assert.ok(canvas.width > canvas.height);
+    const title = textPositions.find((row) => row.text === "Test song");
+    const lyric = textPositions.find((row) => row.text === "Current lyric");
+    assert.ok(lyric.x > title.x, "lyrics are at the side, not below the cover");
+    assert.equal(lyric.color, "#effff3", "active synced line remains highlighted");
+    assert.ok(lyric.y < canvas.height - 40);
+    assert.equal(video.srcObject, originalStream);
+    assert.equal(metrics().captures, 1);
+    assert.equal(pip.isOpen(), true);
+    assert.equal(el("mini-layout").value, "landscape");
+    w.SB.visuals.setLayout("portrait");
+    assert.ok(canvas.height > canvas.width);
+    assert.equal(video.srcObject, originalStream);
+  }
+});
+
+test("saved landscape layout applies on initial native PiP open, including hidden art/lyrics states", async (t) => {
+  const { w, pip, canvases, textPositions, drawn, el } = setup(t, { kind: "video", width: 390, prefs: { layout: "landscape", art: "hidden", lyrics: false } });
+  await pip.open();
+  assert.ok(canvases[0].width > canvases[0].height);
+  assert.equal(drawn.includes("Current lyric"), false);
+  assert.ok(drawn.includes("SpotiBai"));
+  w.SB.visuals.setLyricsVisible(true);
+  assert.equal(textPositions.at(-2).text, "Next lyric");
+  assert.equal(el("pip-layout").value, "landscape");
+  assert.equal(w.SB.visuals.getMode(), "hidden");
 });

@@ -101,6 +101,7 @@
         "This browser does not expose the Picture-in-Picture APIs needed for this player. Try a browser with Document or video Picture-in-Picture support. Mobile Safari and some in-app browsers may not support canvas-based PiP. The bottom playback bar and available lock-screen media controls still work; a website cannot force an overlay permission.",
     };
     el("pip-support").textContent = descriptions[kind];
+    el("pip-layout").value = SB.visuals.getLayout();
     el("pip-art").value = SB.visuals.getMode();
     el("pip-lyrics").value = SB.visuals.getLyricsVisible() ? "show" : "hide";
     el("pip-error").hidden = true;
@@ -143,11 +144,24 @@
     updateButtons();
   }
 
+  function documentSize() {
+    return SB.visuals.getLayout() === "landscape"
+      ? { width: 740, height: 460 }
+      : { width: 330, height: 680 };
+  }
+
+  function refreshLayout() {
+    if (isDocumentOpen()) {
+      const size = documentSize();
+      try { pipWindow.resizeTo?.(size.width, size.height); } catch (e) {
+        // Resizing is browser-controlled; the content still reflows immediately.
+      }
+    }
+    if (videoActive) drawFrame();
+  }
+
   async function openDocument(token) {
-    const win = await root.documentPictureInPicture.requestWindow({
-      width: 330,
-      height: 640,
-    });
+    const win = await root.documentPictureInPicture.requestWindow(documentSize());
     if (token !== generation) {
       win.close();
       return;
@@ -179,7 +193,8 @@
         width: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
       #mini-drag { cursor: default !important; pointer-events: none; }
       #mini-popout { display: none; }
-      html body .mini-lyrics { max-height: 180px; }
+      html body .mini-lyrics { max-height: 240px; }
+      html body #mini-player[data-layout="landscape"] .mini-lyrics { max-height: max(120px, calc(100dvh - 155px)); }
     `;
     doc.head.appendChild(style);
     player = el("mini-player");
@@ -262,6 +277,32 @@
     context.fillText(fitted, x, y);
   }
 
+  function drawBrand(c) {
+    // The same local vector mark as the app header: no network image can taint
+    // the capture canvas, and branding remains visible if artwork is unavailable.
+    c.save();
+    c.translate(20, 16);
+    c.fillStyle = "#1DB954";
+    c.beginPath();
+    c.arc(12, 12, 12, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#000";
+    c.lineWidth = 1.55;
+    c.lineCap = "round";
+    for (const [x, y, a, b, d, e, f, g] of [
+      [6.4, 9.4, 10.3, 8.2, 14.8, 8.6, 17.9, 10.7],
+      [7.2, 12.7, 10.3, 11.8, 13.9, 12.1, 16.5, 13.7],
+      [8, 15.9, 10.4, 15.2, 13.2, 15.4, 15.4, 16.7],
+    ]) {
+      c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(a, b, d, e, f, g); c.stroke();
+    }
+    c.textAlign = "left";
+    c.fillStyle = "#c9dfd0";
+    c.font = "bold 18px sans-serif";
+    c.fillText("SpotiBai", 36, 18);
+    c.restore();
+  }
+
   function drawFrame() {
     if (!context) return;
     const track = App.state.queue[App.state.currentIndex];
@@ -269,18 +310,26 @@
       ? App.times()
       : { current: 0, duration: 0 };
     const mode = SB.visuals.getMode();
+    const landscape = SB.visuals.getLayout() === "landscape";
+    const width = landscape ? 1120 : 640;
+    const height = landscape ? 640 : 900;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const sideLyrics = landscape && SB.visuals.getLyricsVisible();
+    const center = sideLyrics ? 220 : width / 2;
+    const textWidth = sideLyrics ? 390 : 580;
     loadArtwork(track);
     const c = context;
     c.fillStyle = "#171f1a";
-    c.fillRect(0, 0, 640, 640);
+    c.fillRect(0, 0, width, height);
+    drawBrand(c);
     c.textAlign = "center";
-    c.fillStyle = "#9cbba7";
-    c.font = "bold 18px sans-serif";
-    c.fillText("SPOTIBAI · FLOATING PLAYER", 320, 36);
     let y = 95;
     if (mode !== "hidden") {
       c.save();
-      c.translate(320, 175);
+      c.translate(center, 175);
       if (mode === "vinyl") {
         if (
           App.state.isPlaying &&
@@ -329,35 +378,45 @@
     c.font = "bold 30px sans-serif";
     drawText(
       track ? App.displayCase(track.title) : "Nothing playing",
-      320,
+      center,
       y,
-      580,
+      textWidth,
     );
     c.fillStyle = "#a9bdb0";
     c.font = "22px sans-serif";
     drawText(
       track ? App.displayCase(track.artist) : "Add songs in the original tab",
-      320,
+      center,
       y + 34,
-      570,
+      textWidth,
     );
     c.fillStyle = "#1ed760";
     c.font = "18px sans-serif";
     c.fillText(
       `${App.state.isPlaying ? "PLAYING" : "PAUSED"}  ·  ${root.PlayerCore.formatTime(current)} / ${root.PlayerCore.formatTime(duration)}`,
-      320,
+      center,
       y + 70,
     );
     c.fillStyle = "#405448";
-    c.fillRect(40, y + 91, 560, 4);
+    c.fillRect(center - textWidth / 2, y + 91, textWidth, 4);
     c.fillStyle = "#1ed760";
     c.fillRect(
-      40,
+      center - textWidth / 2,
       y + 91,
-      duration > 0 ? 560 * Math.min(1, current / duration) : 0,
+      duration > 0 ? textWidth * Math.min(1, current / duration) : 0,
       4,
     );
     if (SB.visuals.getLyricsVisible()) {
+      const lyricsX = landscape ? 800 : 320;
+      const lyricsWidth = landscape ? 560 : 575;
+      const lyricsTop = landscape ? 100 : y + 118;
+      const lineTop = lyricsTop + 35;
+      const lineStep = landscape ? 44 : 38;
+      const lineCount = Math.min(9, Math.floor((height - 65 - lineTop) / lineStep) + 1);
+      if (landscape) {
+        c.fillStyle = "#405448";
+        c.fillRect(464, 72, 2, height - 130);
+      }
       const snapshot = SB.lyrics.snapshot();
       const valid = track && snapshot.trackId === track.id;
       const synced = valid && snapshot.status === "ok" && snapshot.synced;
@@ -370,21 +429,22 @@
       if (valid && snapshot.status === "ok") {
         c.fillStyle = "#91a699";
         c.font = "14px sans-serif";
-        c.fillText(synced ? "SYNCED LYRICS" : "PLAIN LYRICS · NO TIMESTAMPS", 320, y + 118);
+        c.fillText(synced ? "SYNCED LYRICS" : "PLAIN LYRICS · NO TIMESTAMPS", lyricsX, lyricsTop);
         const start = Math.max(0, index - 1);
         for (
           let i = start;
           i <
-          Math.min(start + (mode === "hidden" ? 9 : 3), snapshot.lines.length);
+          Math.min(start + lineCount, snapshot.lines.length);
           i++
         ) {
-          c.fillStyle = i === index ? "#effff3" : "#91a699";
-          c.font = i === index ? "bold 26px sans-serif" : "22px sans-serif";
+          const active = synced && i === index;
+          c.fillStyle = active ? "#effff3" : "#91a699";
+          c.font = active ? `bold ${landscape ? 32 : 26}px sans-serif` : `${landscape ? 26 : 22}px sans-serif`;
           drawText(
             snapshot.lines[i].text || "♪",
-            320,
-            y + 143 + (i - start) * 38,
-            575,
+            lyricsX,
+            lineTop + (i - start) * lineStep,
+            lyricsWidth,
           );
         }
       } else {
@@ -400,9 +460,9 @@
           !track
             ? "Add a song to see its lyrics"
             : (valid && messages[snapshot.status]) || "Finding the words…",
-          320,
-          y + 155,
-          570,
+          lyricsX,
+          lineTop + 25,
+          lyricsWidth,
         );
       }
     }
@@ -410,8 +470,8 @@
     c.font = "16px sans-serif";
     c.fillText(
       "Use system media controls · Keep the source tab open",
-      320,
-      619,
+      width / 2,
+      height - 21,
     );
     // Request a fresh captured frame immediately when the browser supports it.
     stream?.getVideoTracks?.().forEach((track) => track.requestFrame?.());
@@ -585,6 +645,7 @@
       button.onclick = showLauncher;
     });
     el("pip-dismiss").onclick = () => hideDialog();
+    el("pip-layout").onchange = () => SB.visuals.setLayout(el("pip-layout").value);
     el("pip-art").onchange = () => SB.visuals.setMode(el("pip-art").value);
     el("pip-lyrics").onchange = () => SB.visuals.setLyricsVisible(el("pip-lyrics").value === "show");
     el("pip-start").onclick = open;
@@ -604,5 +665,6 @@
     getDocument: () => (isDocumentOpen() ? pipWindow.document : null),
     syncPlayback,
     refresh: () => { if (videoActive) drawFrame(); },
+    refreshLayout,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

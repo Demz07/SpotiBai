@@ -183,6 +183,7 @@ async function main() {
     url: ORIGIN + "/", pretendToBeVisual: true,
   });
   pipWindow = pipDom.window;
+  pipWindow.resizeTo = () => {};
   pipWindow.closed = false;
   const disposePip = pipWindow.close.bind(pipWindow);
   pipWindow.close = () => {
@@ -195,6 +196,15 @@ async function main() {
   await window.SB.pip.open();
   check("PiP player shown", !$("mini-player").hidden);
   check("mini-player shows current track", $("mini-title").textContent === "24K Magic");
+  check("floating header includes logo and app brand", !!$("mini-player").querySelector(".mini-brand-logo") && $("mini-player").querySelector(".mini-brand-name").textContent === "SpotiBai");
+  $("mini-layout").value = "landscape";
+  $("mini-layout").dispatchEvent(new window.Event("change"));
+  check("desktop floating layout switches to side lyrics", $("mini-player").dataset.layout === "landscape" && !!$("mini-player").querySelector(".mini-main + .mini-lyrics-pane"));
+  check("layout setting syncs to launcher", $("pip-layout").value === "landscape");
+  $("mini-layout").value = "portrait";
+  $("mini-layout").dispatchEvent(new window.Event("change"));
+  check("desktop floating layout returns to portrait", $("mini-player").dataset.layout === "portrait");
+
   pipWindow.document.querySelector('[data-mini-art="square"]').click();
   check("square artwork selected", $("mini-player").dataset.art === "square");
   pipWindow.document.querySelector('[data-mini-art="hidden"]').click();
