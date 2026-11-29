@@ -150,12 +150,15 @@ body.panel-open .app-shell {
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .view {
   display: none;
   padding: 0 24px 40px;
-  animation: viewIn 0.25s ease;
+  animation: viewIn 0.32s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 .view.active {
@@ -165,7 +168,7 @@ body.panel-open .app-shell {
 @keyframes viewIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
 }
 
@@ -2700,6 +2703,55 @@ body.panel-open .right-panel {
 }
 
 /* ============================================================
+   BOTTOM NAVIGATION (mobile / installed PWA)
+   ============================================================ */
+.bottom-nav {
+  display: none;
+  flex: none;
+  background: rgba(0, 0, 0, 0.96);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  grid-template-columns: repeat(4, 1fr);
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  backdrop-filter: blur(12px);
+}
+
+.bn-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  min-height: 48px;
+  border-radius: 10px;
+  color: var(--subdued);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition:
+    color 0.15s,
+    transform 0.12s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bn-item svg {
+  width: 23px;
+  height: 23px;
+}
+
+.bn-item:active {
+  transform: scale(0.92);
+}
+
+.bn-item.active {
+  color: #fff;
+}
+
+.bn-item.active svg {
+  filter: drop-shadow(0 0 10px rgba(30, 215, 96, 0.45));
+}
+
+/* ============================================================
    RESPONSIVE
    ============================================================ */
 @media (max-width: 1100px) {
@@ -2806,6 +2858,42 @@ body.panel-open .right-panel {
     --nowbar-h: 76px;
   }
 
+  /* native-app layout: content + mini player + bottom tab bar */
+  .sidebar {
+    display: none;
+  }
+
+  .app-shell,
+  body.panel-open .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bottom-nav {
+    display: grid;
+  }
+
+  .toast {
+    bottom: calc(
+      var(--nowbar-h) + 64px + env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .topbar {
+    padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  }
+
+  .view#view-home {
+    padding-top: calc(64px + env(safe-area-inset-top, 0px));
+  }
+
+  .search-wrap {
+    padding-top: calc(64px + env(safe-area-inset-top, 0px));
+  }
+
+  .lib-hero {
+    padding-top: calc(88px + env(safe-area-inset-top, 0px));
+  }
+
   .topbar-history {
     display: none;
   }
@@ -2888,6 +2976,60 @@ body.panel-open .right-panel {
 }
 
 /* ============================================================
+   SMOOTH TRANSITIONS
+   ============================================================ */
+/* Right panel slides in on open */
+body.panel-open .right-panel {
+  animation: panelIn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+
+/* Panel tab content crossfades */
+.rp-body {
+  animation: fadeIn 0.22s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* View Transitions API (Chrome/Edge/Safari 18): crossfade route changes.
+   While a transition is running, suppress the CSS view animation to
+   avoid double motion. */
+::view-transition-old(root) {
+  animation: vtOut 0.16s ease both;
+}
+
+::view-transition-new(root) {
+  animation: vtIn 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes vtOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vtIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+html.vt-on .view.active {
+  animation: none;
+}
+
+/* ============================================================
    REDUCED MOTION
    ============================================================ */
 @media (prefers-reduced-motion: reduce) {
@@ -2897,5 +3039,14 @@ body.panel-open .right-panel {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .views {
+    scroll-behavior: auto;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
   }
 }

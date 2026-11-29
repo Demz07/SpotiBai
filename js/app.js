@@ -51,6 +51,8 @@
   let isDraggingSeek = false;
   let toastTimer = null;
   let lastVolume = 80;
+  let pendingPlay = false; // play requested before the YT engine was ready
+  let vtToken = 0; // guards View Transition 'vt-on' cleanup across rapid navigations
 
   /* view history (back / forward) */
   const history = ["home"];
@@ -676,7 +678,9 @@
       return;
     }
     if (!SB.engine.isReady()) {
-      flash("STILL LOADING...");
+      // Remember the intent — the engine plays the pre-cued track on ready.
+      pendingPlay = true;
+      flash("LOADING PLAYER...", true);
       return;
     }
     if (!SB.engine.currentId) {
@@ -859,13 +863,31 @@
     opts = opts || {};
     if (!["home", "search", "library"].includes(name)) return;
     state.view = name;
-    document.querySelectorAll(".view").forEach((v) => {
-      v.classList.toggle("active", v.id === `view-${name}`);
-    });
-    document.querySelectorAll(".nav-item").forEach((b) => {
-      b.classList.toggle("active", b.dataset.view === name);
-    });
-    $id("lib-nav-queue").classList.toggle("active", name === "library");
+    const apply = () => {
+      document.querySelectorAll(".view").forEach((v) => {
+        v.classList.toggle("active", v.id === `view-${name}`);
+      });
+      document.querySelectorAll(".nav-item, .bn-item[data-view]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.view === name);
+      });
+      $id("lib-nav-queue").classList.toggle("active", name === "library");
+    };
+    const reduced =
+      root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (document.startViewTransition && !reduced) {
+      // Crossfade route changes with the View Transitions API; 'vt-on'
+      // suppresses the CSS view animation so motion isn't doubled.
+      const token = ++vtToken;
+      const transition = document.startViewTransition(() => {
+        document.documentElement.classList.add("vt-on");
+        apply();
+      });
+      transition.finished.finally(() => {
+        if (token === vtToken) document.documentElement.classList.remove("vt-on");
+      });
+    } else {
+      apply();
+    }
 
     if (opts.push !== false) {
       history.splice(historyPos + 1);
@@ -1245,8 +1267,8 @@
   }
 
   function wire() {
-    /* navigation */
-    document.querySelectorAll(".nav-item").forEach((btn) => {
+    /* navigation (sidebar + mobile bottom tabs) */
+    document.querySelectorAll(".nav-item, .bn-item[data-view]").forEach((btn) => {
       btn.onclick = () => showView(btn.dataset.view);
     });
     $id("brand-home").onclick = (e) => {
@@ -1317,6 +1339,7 @@
       "lib-add",
       "empty-add",
       "search-add",
+      "bn-add",
     ].forEach((id) => {
       const btn = $id(id);
       if (btn) btn.onclick = () => openAddModal();
@@ -1420,12 +1443,18 @@
     /* engine events */
     SB.engine.on("ready", () => {
       SB.engine.setVolume(state.volume);
-      renderAll();
-      if (state.queue[state.currentIndex]) {
-        SB.art.refreshTrack(state.queue[state.currentIndex], () =>
-          SB.art.applyImages(state.queue[state.currentIndex].id),
-        );
+      const current = state.queue[state.currentIndex];
+      const wantPlay = pendingPlay;
+      pendingPlay = false;
+      if (current) {
+        // Pre-cue the current song immediately: metadata + initial buffer
+        // load at startup, so the first Play tap starts almost instantly.
+        SB.engine.load(current.id, { autoplay: wantPlay });
+        updateProgressUI(); // shows the duration before you even press play
+        SB.art.refreshTrack(current, () => SB.art.applyImages(current.id));
       }
+      if (wantPlay) flash(current ? "NOW PLAYING" : "PLAYER READY");
+      renderAll();
       // fetch names for any restored placeholders
       state.queue
         .filter(core.needsMetadata)
@@ -1449,7 +1478,8 @@
       return;
     }
     if (!SB.engine.isReady()) {
-      flash("STILL LOADING...");
+      pendingPlay = true;
+      flash("LOADING PLAYER...", true);
       return;
     }
     if (SB.engine.currentId) SB.engine.toggle();
@@ -1492,6 +1522,13 @@
 
     if (root.innerWidth > 1100) openPanel("queue");
     updateHistoryButtons();
+
+    /* PWA: cache the app shell for instant starts + offline use */
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
+    }
   }
 
   /* ============================================================

@@ -178,6 +178,16 @@ async function main() {
   await sleep(50);
   console.log("\n[engine]");
   check("engine ready fired", window.SB.engine.isReady());
+  check(
+    "first track pre-cued automatically at ready",
+    window.SB.engine.currentId === "UqyT8IEBkvY",
+    `got ${window.SB.engine.currentId}`,
+  );
+  check(
+    "main player cued (not playing) at boot",
+    YT.Player.instances[0].getPlayerState() === PS.CUED,
+    `got state ${YT.Player.instances[0].getPlayerState()}`,
+  );
 
   /* ---- routing ---- */
   console.log("\n[routing]");
@@ -208,6 +218,32 @@ async function main() {
   check("back home", $("view-home").classList.contains("active"));
   $("nav-back").click();
   check("back button returns to library", $("view-library").classList.contains("active"));
+
+  /* ---- bottom tab bar (mobile) + PWA head wiring ---- */
+  console.log("\n[bottom nav + pwa]");
+  const bnHome = doc.querySelector('.bn-item[data-view="home"]');
+  bnHome.click();
+  await sleep(30);
+  check("bottom tab switches to home view", $("view-home").classList.contains("active"));
+  check("bottom tab marks itself active", bnHome.classList.contains("active"));
+  check(
+    "sidebar tab stays in sync with bottom tab",
+    doc.querySelector('.nav-item[data-view="home"]').classList.contains("active"),
+  );
+  check("web app manifest linked", !!doc.querySelector('link[rel="manifest"]'));
+  const ytApi = [...doc.scripts].find((s) =>
+    (s.getAttribute("src") || "").includes("iframe_api"),
+  );
+  check(
+    "youtube API script deferred in <head>",
+    !!ytApi && ytApi.hasAttribute("defer") && !!ytApi.closest("head"),
+  );
+  $("bn-add").click();
+  await sleep(20);
+  check("bottom-bar Add opens import modal", $("add-modal").hidden === false);
+  $("add-modal-close").click();
+  await sleep(20);
+  check("import modal closes again", $("add-modal").hidden === true);
 
   /* ---- playback ---- */
   console.log("\n[playback]");

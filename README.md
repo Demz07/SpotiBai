@@ -3,10 +3,11 @@
 A **Spotify-style music player** with the full functionality of
 [pocket-mp3-player](https://github.com/Demz07/pocket-mp3-player) under the hood.
 
-Spotify-like UI (sidebar · home · search · your library · now-playing bar ·
-queue & lyrics panel) — pocket-MP3-like brains (YouTube-backed queue, bulk link
-import, synced lyrics, shareable queue links). Pure HTML/CSS/JS, no build step,
-deploys anywhere static files work.
+Spotify-like UI (sidebar · mobile bottom tabs · home · search · your library ·
+now-playing bar · queue & lyrics panel) — pocket-MP3-like brains
+(YouTube-backed queue, bulk link import, synced lyrics, shareable queue links).
+Pure HTML/CSS/JS, no build step, deploys anywhere static files work — and
+installs as a PWA.
 
 ## ✨ Features
 
@@ -20,6 +21,20 @@ deploys anywhere static files work.
 - **Now-playing bar** — art, transport, seek, shuffle, repeat, volume,
   queue & lyrics panel toggles
 - **Right panel** — “Now playing” queue and full **synced lyrics** view
+- **Bottom tab bar** — native-app style navigation on phones: Home · Search ·
+  Library · Add, with safe-area (notch) support; the sidebar takes over on
+  desktop
+
+### PWA, speed & motion
+- **Installable PWA** — web app manifest, generated icons, standalone display;
+  a service worker caches the app shell for **instant startup** and offline
+  use (live data — lyrics, metadata, playback — always hits the network)
+- **Faster first play** — the YouTube API script loads deferred in parallel
+  with the page, and the current song is pre-cued the moment the player is
+  ready, so the first Play tap starts almost immediately
+- **Smooth transitions** — View Transitions API crossfades between views
+  (where supported), slide-in right panel and tab fades — all respecting
+  `prefers-reduced-motion`
 
 ### Functionality (ported from pocket-mp3-player)
 - **YouTube playback engine** — IFrame API, stall watchdog
@@ -67,15 +82,19 @@ proven test suite runs as-is.
 ## 📁 Structure
 
 ```
-index.html            Spotify-style shell (sidebar, views, nowbar, modal)
+index.html            Spotify-style shell (sidebar, views, nowbar, bottom nav)
 css/styles.css        Spotify theme (dark surfaces, #1DB954, Figtree)
+manifest.webmanifest  PWA manifest (standalone, icons, theme color)
+sw.js                 Service worker: app-shell cache + offline fallback
+icons/                PWA icons (192/512/maskable/apple-touch)
 js/player-core.js     Pure DOM-free logic (ported, tested)
 js/engine.js          YouTube IFrame engine + stall watchdog + playlist probe
 js/importer.js        Bulk import, oEmbed checks, progress panel, unpacking
 js/lyrics.js          LRCLIB search, sync, karaoke/focus views, offsets
 js/art.js             iTunes/Deezer official cover lookup + cache
-js/app.js             State, transport, views rendering, wiring
+js/app.js             State, transport, views rendering, wiring, SW registration
 scripts/smoke.js      Headless smoke test (mocked YT API)
+scripts/make-icons.js Regenerates icons/*.png in pure Node (no dependencies)
 tests/                Unit tests for player-core.js
 ```
 
@@ -83,6 +102,9 @@ tests/                Unit tests for player-core.js
 
 No build step — publish the repository root as a static site
 (Settings → Pages → Deploy from a branch → `/ root`).
+
+Live at **[demz07.github.io/SpotiBai](https://demz07.github.io/SpotiBai/)** —
+open it on your phone and use “Add to Home Screen” to install it.
 
 ## 📜 Notes
 
