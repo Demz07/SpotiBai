@@ -16,13 +16,14 @@ installs as a PWA.
 - **Home** — greeting hero with a live queue-art collage, queue cards,
   quick-pick table, empty-state CTA. The collage crossfades through the whole
   queue and pauses when the tab/Home view is hidden or reduced motion is enabled
-- **Desktop floating player** — a draggable in-page mini-player (desktop widths
-  ≥1000px), with shared play/pause, previous/next, seeking and synced/plain
-  lyrics. Choose spinning **Vinyl**, **Square**, or **Hidden** artwork. Click
-  a synced lyric to seek; drag the header or focus it and use arrow keys to move.
-  Close with ×/Escape and reopen with the floating-player icon in the bottom bar.
-  Artwork style, visibility and position are saved on this device. This stays
-  inside the browser tab; it is not an OS-level always-on-top window
+- **Cross-tab floating player (Picture-in-Picture)** — use **Float** on the
+  phone bottom bar or the Picture-in-Picture icon on tablet/desktop. Choose
+  **Vinyl**, **Square**, or **Lyrics only**, then tap **Open floating window**.
+  Switch tabs/apps, or move the browser-managed window to another monitor.
+  Document PiP keeps the interactive controls and clickable synced lyrics;
+  video PiP shows artwork/lyrics with native/system playback controls instead.
+- **In-tab mini-player** — the draggable desktop panel is still available as
+  a separate option. Position, visibility and artwork preferences are saved.
 - **Search** — instant filter across your queue with highlighted matches,
   Enter plays the first result
 - **Your Library** — playlist hero header, list / compact / grid views,
@@ -31,7 +32,7 @@ installs as a PWA.
   queue & lyrics panel toggles
 - **Right panel** — “Now playing” queue and full **synced lyrics** view
 - **Bottom tab bar** — native-app style navigation on phones: Home · Search ·
-  Library · Add, with safe-area (notch) support; the sidebar takes over on
+  Library · Add · Float, with safe-area (notch) support; the sidebar takes over on
   desktop
 
 ### PWA, speed & motion
@@ -77,6 +78,32 @@ npm start          # serves http://localhost:8000
 or open `index.html` through any static server (required for the YouTube
 player — `file://` won’t do).
 
+## Floating-window compatibility and limits
+
+The launcher detects browser APIs, not screen width or user-agent strings.
+
+| Browser capability | Floating player |
+| --- | --- |
+| Document Picture-in-Picture (typically supported desktop Chromium browsers) | Real always-on-top window with play/pause, next/previous, seek, artwork modes and clickable lyrics |
+| Video Picture-in-Picture + `canvas.captureStream()` | Real native video PiP showing artwork, track details and current lyrics; use native/system media controls (custom HTML controls are not supported in video PiP) |
+| WebKit native presentation mode + canvas capture | Attempts Safari's native PiP; support varies with iOS/iPadOS/Safari and device settings |
+| Missing or blocked APIs | Explains the limitation; does not pretend the in-tab panel is an external overlay |
+
+- Requires **HTTPS** (or localhost), a user tap, browser/OS permission, and a
+  supported browser. An embedded preview may block PiP: open the site directly.
+- The window can remain visible when switching tabs/apps; **the source tab must
+  stay open**. Closing the tab/browser ends it. This is not a native background
+  service and cannot force an OS overlay on every phone or tablet.
+- Some mobile browsers (including Safari versions without canvas-based PiP)
+  cannot provide this view. Installing the PWA does not grant missing PiP APIs.
+- YouTube remains the only audio source in the original tab. Browser/OS power
+  management or YouTube background-playback restrictions can pause audio or
+  throttle lyric updates when the app is backgrounded or the screen is locked.
+- The PiP view is not automatically reopened on reload: browsers require a fresh
+  user gesture. Closing PiP restores the existing in-tab panel and releases any
+  canvas capture tracks. No camera, microphone or screen-capture permission is
+  requested.
+
 ## 🧪 Tests
 
 ```bash
@@ -101,7 +128,8 @@ js/engine.js          YouTube IFrame engine + stall watchdog + playlist probe
 js/importer.js        Bulk import, oEmbed checks, progress panel, unpacking
 js/lyrics.js          LRCLIB search, sync, karaoke/focus views, offsets
 js/art.js             iTunes/Deezer official cover lookup + cache
-js/visuals.js         Animated queue collage + desktop floating player
+js/visuals.js         Animated queue collage + shared mini-player UI
+js/pip.js             Document/native video Picture-in-Picture + cleanup
 js/app.js             State, transport, views rendering, wiring, SW registration
 scripts/smoke.js      Headless smoke test (mocked YT API)
 scripts/make-icons.js Regenerates icons/*.png in pure Node (no dependencies)

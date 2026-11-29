@@ -62,10 +62,7 @@
         <nav class="side-nav">
           <button class="nav-item active" data-view="home" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-ic">
-              <path
-                d="M12 3 4 9v12h5v-7h6v7h5V9l-8-6z"
-                class="ic-fill"
-              />
+              <path d="M12 3 4 9v12h5v-7h6v7h5V9l-8-6z" class="ic-fill" />
             </svg>
             <span>Home</span>
           </button>
@@ -114,7 +111,9 @@
             </span>
             <span class="lib-nav-meta">
               <span class="lib-nav-title">Your Queue</span>
-              <span class="lib-nav-sub" id="lib-nav-count">Playlist · 0 songs</span>
+              <span class="lib-nav-sub" id="lib-nav-count"
+                >Playlist · 0 songs</span
+              >
             </span>
           </button>
         </div>
@@ -291,7 +290,11 @@
                     Copy YouTube links, playlists (list=PL…) or radio mixes
                     (list=RD…) and paste anywhere on the page to add them.
                   </p>
-                  <button class="pill-btn primary" id="search-add" type="button">
+                  <button
+                    class="pill-btn primary"
+                    id="search-add"
+                    type="button"
+                  >
                     <span>Add songs</span>
                   </button>
                 </div>
@@ -368,7 +371,10 @@
                     spellcheck="false"
                     aria-label="Search the queue"
                   />
-                  <span class="inline-search-count" id="lib-search-count"></span>
+                  <span
+                    class="inline-search-count"
+                    id="lib-search-count"
+                  ></span>
                 </label>
 
                 <div class="view-switch" role="group" aria-label="Queue view">
@@ -581,7 +587,11 @@
               <div class="lyr-opts-rows" id="lyr-opts-rows"></div>
             </div>
 
-            <div class="lyr-lines synced" id="lyr-lines" aria-live="polite"></div>
+            <div
+              class="lyr-lines synced"
+              id="lyr-lines"
+              aria-live="polite"
+            ></div>
 
             <div class="lyr-focus" id="lyr-focus">
               <div class="lf-line" id="lf-prev"></div>
@@ -703,11 +713,24 @@
 
       <div class="np-right">
         <button
+          class="ctl-btn pip-launch"
+          id="ctl-pip"
+          data-open-pip
+          type="button"
+          title="Picture-in-Picture: float outside this tab"
+          aria-label="Open Picture-in-Picture"
+          aria-haspopup="dialog"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 4h18v16H3V4zm2 2v12h14V6H5zm6 5h6v5h-6v-5z" />
+          </svg>
+        </button>
+        <button
           class="ctl-btn desktop-only"
           id="ctl-mini"
           type="button"
-          title="Floating player"
-          aria-label="Open floating player"
+          title="In-tab mini-player"
+          aria-label="Show in-tab mini-player"
           aria-controls="mini-player"
           aria-expanded="false"
         >
@@ -738,7 +761,9 @@
           aria-pressed="false"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 5h12v2H3zM3 10h12v2H3zM3 15h8v2H3zM16 9.5 22 13l-6 3.5z" />
+            <path
+              d="M3 5h12v2H3zM3 10h12v2H3zM3 15h8v2H3zM16 9.5 22 13l-6 3.5z"
+            />
           </svg>
         </button>
         <div class="vol-wrap">
@@ -802,6 +827,19 @@
         </svg>
         <span>Add</span>
       </button>
+      <button
+        class="bn-item"
+        id="bn-pip"
+        data-open-pip
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="Open Picture-in-Picture"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 4h18v16H3V4zm2 2v12h14V6H5zm6 5h6v5h-6v-5z" />
+        </svg>
+        <span>Float</span>
+      </button>
     </nav>
 
     <!-- ============================== ADD MODAL =========================== -->
@@ -839,7 +877,9 @@
         <div class="modal-actions">
           <button class="pill-btn primary" id="btn-load-links" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 4 7 9l1.4 1.4L11 7.8V16h2V7.8l2.6 2.6L17 9l-5-5zM5 18v2h14v-2H5z" />
+              <path
+                d="M12 4 7 9l1.4 1.4L11 7.8V16h2V7.8l2.6 2.6L17 9l-5-5zM5 18v2h14v-2H5z"
+              />
             </svg>
             <span>Load links / mix</span>
           </button>
@@ -902,7 +942,37 @@
       </div>
     </div>
 
-    <!-- Desktop mini-player: stays inside this browser tab, no second audio source. -->
+    <dialog
+      class="pip-dialog"
+      id="pip-dialog"
+      aria-labelledby="pip-dialog-title"
+      aria-describedby="pip-support"
+    >
+      <h2 id="pip-dialog-title">Float outside this tab</h2>
+      <p id="pip-support"></p>
+      <label for="pip-art">Artwork</label>
+      <select id="pip-art">
+        <option value="vinyl">Spinning vinyl</option>
+        <option value="square">Square cover</option>
+        <option value="hidden">Lyrics only (hide cover)</option>
+      </select>
+      <p class="pip-limits">
+        After opening, you can switch tabs or apps. Keep this tab open: closing
+        it ends playback. Your browser or phone may suspend YouTube audio in the
+        background; this page cannot override that.
+      </p>
+      <p id="pip-error" role="status" hidden></p>
+      <div class="pip-dialog-actions">
+        <button class="pill-btn ghost" id="pip-dismiss" type="button">
+          Cancel
+        </button>
+        <button class="pill-btn primary" id="pip-start" type="button">
+          Open floating window
+        </button>
+      </div>
+    </dialog>
+
+    <!-- This existing player is adopted into Document PiP when supported. -->
     <section
       class="mini-player"
       id="mini-player"
@@ -919,6 +989,17 @@
           title="Drag to move · arrow keys to reposition"
         >
           <span aria-hidden="true">⠿</span> NOW SPINNING
+        </button>
+        <button
+          class="mini-popout"
+          id="mini-popout"
+          data-open-pip
+          type="button"
+          title="Float outside this tab"
+          aria-label="Open Picture-in-Picture"
+          aria-haspopup="dialog"
+        >
+          ↗
         </button>
         <button
           class="mini-close"
@@ -964,7 +1045,8 @@
             aria-label="Seek floating player"
           />
           <div class="mini-times">
-            <span id="mini-current">0:00</span><span id="mini-duration">0:00</span>
+            <span id="mini-current">0:00</span
+            ><span id="mini-duration">0:00</span>
           </div>
         </div>
         <div class="mini-controls">
@@ -973,7 +1055,12 @@
               <path d="M6 6h2v12H6zm12 0v12l-8.5-6z" />
             </svg>
           </button>
-          <button class="mini-play" id="mini-play" type="button" aria-label="Play">
+          <button
+            class="mini-play"
+            id="mini-play"
+            type="button"
+            aria-label="Play"
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M8 5v14l11-7z" />
             </svg>
@@ -1016,6 +1103,7 @@
     <script src="js/importer.js"></script>
     <script src="js/lyrics.js"></script>
     <script src="js/visuals.js"></script>
+    <script src="js/pip.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

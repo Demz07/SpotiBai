@@ -1426,7 +1426,7 @@
     /* keyboard shortcuts */
     document.addEventListener("keydown", (e) => {
       const tag = document.activeElement ? document.activeElement.tagName : "";
-      const typing = tag === "INPUT" || tag === "TEXTAREA";
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (e.key === "Escape" && !$id("add-modal").hidden) {
         closeAddModal();
         return;
@@ -1505,6 +1505,7 @@
     SB.importer.init(App);
     SB.lyrics.init(App);
     SB.visuals.init(App);
+    SB.pip.init(App);
     wire();
     setupMediaSessionHandlers();
 

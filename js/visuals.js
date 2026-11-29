@@ -3,7 +3,9 @@
 (function (root) {
   "use strict";
   const SB = (root.SB = root.SB || {});
-  const el = (id) => document.getElementById(id);
+  const el = (id) =>
+    (SB.pip && SB.pip.getDocument()?.getElementById(id)) ||
+    document.getElementById(id);
   const KEY = "spotibai:mini-player";
   const modes = ["vinyl", "square", "hidden"];
   const reduced = root.matchMedia("(prefers-reduced-motion: reduce)");
@@ -30,8 +32,8 @@
   function isOpen() {
     return (
       !!App &&
-      prefs.open &&
-      root.innerWidth >= 1000 &&
+      ((SB.pip && SB.pip.isDocumentOpen()) ||
+        (prefs.open && root.innerWidth >= 1000)) &&
       !el("mini-player").hidden
     );
   }
@@ -124,6 +126,7 @@
       el("mini-art").replaceWith(img);
     }
     updateProgress();
+    if (SB.pip) SB.pip.syncPlayback();
   }
 
   function updateProgress() {
@@ -216,7 +219,7 @@
     // Let the user browse or focus lyrics without fighting auto-scroll.
     if (
       Date.now() >= scrollHoldUntil &&
-      !container.contains(document.activeElement)
+      !container.contains(container.ownerDocument.activeElement)
     ) {
       const row = container.children[Math.max(0, idx)];
       if (row)
@@ -239,6 +242,7 @@
   }
 
   function position(x, y) {
+    if (SB.pip && SB.pip.isDocumentOpen()) return;
     const pos = clampPosition(x, y);
     prefs.x = pos.x;
     prefs.y = pos.y;
@@ -250,14 +254,19 @@
   }
 
   function syncVisibility() {
+    if (SB.pip && SB.pip.isDocumentOpen()) {
+      el("mini-player").hidden = false;
+      renderPlayer();
+      return;
+    }
     const player = el("mini-player");
     const wasVisible = !player.hidden;
     player.hidden = !(prefs.open && root.innerWidth >= 1000);
     el("ctl-mini").setAttribute("aria-expanded", String(!player.hidden));
     el("ctl-mini").classList.toggle("on", !player.hidden);
     const label = player.hidden
-      ? "Open floating player"
-      : "Close floating player";
+      ? "Show in-tab mini-player"
+      : "Hide in-tab mini-player";
     el("ctl-mini").setAttribute("aria-label", label);
     el("ctl-mini").title = label;
     if (!player.hidden) {
@@ -272,7 +281,7 @@
     if (!modes.includes(mode)) return;
     prefs.art = mode;
     el("mini-player").dataset.art = mode;
-    document
+    el("mini-player")
       .querySelectorAll("[data-mini-art]")
       .forEach((button) =>
         button.setAttribute(
@@ -307,6 +316,10 @@
       save();
     };
     el("mini-close").onclick = () => {
+      if (SB.pip && SB.pip.isDocumentOpen()) {
+        SB.pip.close();
+        return;
+      }
       prefs.open = false;
       syncVisibility();
       save();
@@ -350,6 +363,7 @@
     );
     const handle = el("mini-drag");
     handle.onpointerdown = (event) => {
+      if (SB.pip && SB.pip.isDocumentOpen()) return;
       if (event.button !== 0) return;
       const rect = el("mini-player").getBoundingClientRect();
       drag = {
@@ -371,6 +385,7 @@
     handle.onpointercancel = endDrag;
     handle.onlostpointercapture = endDrag;
     handle.onkeydown = (event) => {
+      if (SB.pip && SB.pip.isDocumentOpen()) return;
       const deltas = {
         ArrowLeft: [-20, 0],
         ArrowRight: [20, 0],
@@ -405,5 +420,8 @@
     renderPlayer,
     updateProgress,
     updateLyrics,
+    syncVisibility,
+    setMode,
+    getMode: () => prefs.art,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);
