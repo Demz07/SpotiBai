@@ -4304,3 +4304,8 @@ svg.ui-icon { width: 20px; height: 20px; flex: none; fill: none; }
   .np-progress .time { display: none; }
   .np-progress .slider { width: 100%; }
 }
+
+/* Connection help remains in document flow, including narrow Brave viewports. */
+.player-load-notice { margin: 12px; padding: 14px; border: 1px solid #444; border-radius: 10px; background: #202020; color: #ddd; }
+.player-load-notice[hidden] { display: none; }
+.player-load-notice p { margin: 0 0 10px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }

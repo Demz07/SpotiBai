@@ -15,6 +15,7 @@
   let ytPlayer = null;
   let ytProbe = null;
   let ytReady = false;
+  let bootSeq = 0;
   let probeReady = false;
   let pendingProbeResolve = null;
 
@@ -50,6 +51,8 @@
 
   /* ---------------- IFrame API boot ---------------- */
   function onYouTubeIframeAPIReady() {
+    if (ytPlayer || typeof root.YT?.Player !== "function") return;
+    const boot = ++bootSeq;
     ytPlayer = new root.YT.Player("yt-player", {
       height: "100%",
       width: "100%",
@@ -64,12 +67,14 @@
       },
       events: {
         onReady: () => {
+          if (boot !== bootSeq) return;
           ytReady = true;
           emit("ready");
         },
-        onStateChange: onStateChange,
-        onAutoplayBlocked: () => playbackBlocked("autoplay"),
+        onStateChange: (event) => { if (boot === bootSeq) onStateChange(event); },
+        onAutoplayBlocked: () => { if (boot === bootSeq) playbackBlocked("autoplay"); },
         onError: (event) => {
+          if (boot !== bootSeq) return;
           clearStallWatchdog();
           stopPlaybackMonitor();
           currentAutoplay = false;
@@ -84,9 +89,11 @@
       playerVars: { autoplay: 0, controls: 0, playsinline: 1 },
       events: {
         onReady: () => {
+          if (boot !== bootSeq) return;
           probeReady = true;
         },
         onStateChange: () => {
+          if (boot !== bootSeq) return;
           if (pendingProbeResolve && ytProbe && ytProbe.getPlaylist) {
             const list = ytProbe.getPlaylist();
             if (Array.isArray(list) && list.length > 0) {
@@ -449,6 +456,23 @@
   SB.engine = {
     on,
     isReady,
+    retryInitialization() {
+      if (ytReady) return;
+      ++bootSeq; // Ignore callbacks arriving from replaced/blocked iframes.
+      for (const [id, player] of [["yt-player", ytPlayer], ["yt-probe", ytProbe]]) {
+        const node = document.getElementById(id);
+        const parent = node?.parentNode;
+        try { player?.destroy?.(); } catch (e) { /* Blocked iframe may be gone. */ }
+        if (parent && !document.getElementById(id)) {
+          const placeholder = document.createElement("div");
+          placeholder.id = id;
+          parent.append(placeholder);
+        }
+      }
+      ytPlayer = ytProbe = null;
+      probeReady = false;
+      onYouTubeIframeAPIReady();
+    },
     load,
     play,
     pause,

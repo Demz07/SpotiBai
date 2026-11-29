@@ -30,13 +30,10 @@
     <link rel="preconnect" href="https://www.youtube.com" />
     <link rel="preconnect" href="https://s.ytimg.com" />
     <link rel="preconnect" href="https://i.ytimg.com" />
-    <!-- Deferred so it downloads in parallel with the page (faster first
-         play); runs after our scripts define onYouTubeIframeAPIReady. -->
-    <script src="https://www.youtube.com/iframe_api" defer></script>
-    <link
+    <!-- Optional font CSS must not hold up parsing, scripts or first paint. -->
+    <link rel="preload" as="style"
       href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap"
-      rel="stylesheet"
-    />
+      onload="this.onload=null;this.rel='stylesheet'" />
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body>
@@ -194,6 +191,15 @@
         </header>
 
         <div class="views" id="views">
+          <aside id="site-update-notice" class="player-load-notice" hidden aria-label="Site update">
+            <p role="status">A SpotiBai update is ready. Reload when convenient to use the latest fixes. Playback will stop during reload.</p>
+            <button id="site-update-reload" class="pill-btn ghost compact" type="button">Reload update</button>
+          </aside>
+          <aside id="player-load-notice" class="player-load-notice" aria-label="YouTube connection" hidden>
+            <p role="status">YouTube could not load. Your library is still available. Check your connection. If Brave Shields is blocking YouTube, allow it for this site only if you trust it, then retry. Playback still requires browser permission.</p>
+            <button id="player-load-retry" class="pill-btn ghost compact" type="button">Retry YouTube</button>
+          </aside>
+
           <!-- ============================ HOME VIEW ======================== -->
           <section class="view active" id="view-home" aria-label="Home">
             <div class="home-hero">
@@ -1223,5 +1229,6 @@
     <script src="js/pip.js"></script>
     <script src="js/playlists.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/player-loader.js"></script>
   </body>
 </html>

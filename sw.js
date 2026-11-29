@@ -6,7 +6,7 @@
    ============================================================ */
 "use strict";
 
-const VERSION = "v24";
+const VERSION = "v25";
 const PREFIX = `spotibai-${VERSION}`;
 const SHELL_CACHE = `${PREFIX}-shell`;
 const MEDIA_CACHE = `${PREFIX}-media`;
@@ -17,6 +17,7 @@ const SHELL = [
   "./css/styles.css",
   "./js/player-core.js",
   "./js/install.js",
+  "./js/player-loader.js",
   "./js/app.js",
   "./js/playlists.js",
   "./js/engine.js",
@@ -92,28 +93,33 @@ async function trim(cache, cap) {
 }
 
 async function cacheFirst(request) {
-  const cached = await caches.match(request);
-  if (cached) return cached;
-  const response = await fetch(request);
-  if (response && response.ok) {
+  try {
     const cache = await caches.open(SHELL_CACHE);
-    cache.put(request, response.clone());
-  }
-  return response;
+    const cached = await cache.match(request);
+    if (cached) return cached;
+  } catch (e) { /* Private mode/storage denial: retain network access. */ }
+  return fetch(request);
 }
 
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(MEDIA_CACHE);
-  const cached = await cache.match(request);
+function staleWhileRevalidate(event) {
+  const request = event.request;
+  const storage = caches.open(MEDIA_CACHE).catch(() => null);
+  const cached = storage.then((cache) => cache?.match(request)).catch(() => undefined);
   const network = fetch(request)
-    .then((response) => {
+    .then(async (response) => {
       if (response && (response.ok || response.type === "opaque")) {
-        cache.put(request, response.clone()).then(() => trim(cache, MEDIA_CAP));
+        // Storage denial/quota exhaustion must not lose a successful image.
+        try {
+          const cache = await storage;
+          if (cache) { await cache.put(request, response.clone()); await trim(cache, MEDIA_CAP); }
+        } catch (e) {}
       }
       return response;
     })
-    .catch(() => cached);
-  return cached || network;
+    .catch(async () => (await cached) || Response.error());
+  // Register lifetime work synchronously, even when returning cached artwork.
+  event.waitUntil(network);
+  return cached.then((response) => response || network);
 }
 
 self.addEventListener("fetch", (event) => {
@@ -126,26 +132,26 @@ self.addEventListener("fetch", (event) => {
     return; // plain network, never cached
   }
 
-  // Navigations → cached app shell (works offline after first visit).
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => response)
-        .catch(async () => (await caches.match("./index.html")) || caches.match("./")),
-    );
+  // Serve the HTML and scripts from the SAME installed shell version.
+  // Previously network HTML could load against old cache-first JS/CSS.
+  if (url.origin === self.location.origin && request.mode === "navigate" &&
+      (url.pathname === new URL("./", self.location.href).pathname ||
+       url.pathname === new URL("./index.html", self.location.href).pathname)) {
+    event.respondWith(cacheFirst(new Request(new URL("./index.html", self.location.href))));
     return;
   }
 
   if (url.origin === self.location.origin) {
-    event.respondWith(cacheFirst(request));
+    const shellURLs = SHELL.map((path) => new URL(path, self.location.href).href);
+    // Do not permanently cache arbitrary same-origin URLs or update queries.
+    if (shellURLs.includes(url.href)) event.respondWith(cacheFirst(request));
     return;
   }
 
   if (MEDIA_HOSTS.some((host) => url.hostname.includes(host))) {
-    event.respondWith(staleWhileRevalidate(request));
+    event.respondWith(staleWhileRevalidate(event));
     return;
   }
 
-  // Anything else: network, fall back to cache when offline.
-  event.respondWith(fetch(request).catch(() => caches.match(request)));
+  // Everything else uses normal browser networking (including blocked embeds).
 });
