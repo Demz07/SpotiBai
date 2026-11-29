@@ -20,6 +20,7 @@
   const LYRICS_AUTO_RETRY_MS = 15000;
   const LYRICS_AUTO_RETRIES = 4;
   const LYRICS_LEAD = 0.2; // show a line a moment before it is sung
+  const LYRICS_MAX_DIFF = 15; // Reject incompatible cuts instead of displaying another version.
   const LYRICS_GAP_HINT = 3; // seconds difference that suggests SYNC
 
   let App = null;
@@ -163,7 +164,7 @@
         .map((text) => ({ time: null, text: text.trim() }));
       return Object.assign(base, { status: "ok", synced: false, lines });
     }
-    return Object.assign(base, { status: "instrumental", lines: [] });
+    return Object.assign(base, { status: match.instrumental === true ? "instrumental" : "notfound", lines: [] });
   }
 
   async function searchLyrics(track, cfg) {
@@ -189,12 +190,11 @@
       if (replies.some((r) => !r) || !isWanted()) return null;
       const lists = replies.filter((r) => !r.error).map((r) => r.data);
       if (lists.length) reached = true;
-      let pool = core.mergeLyricsResults(lists, q.track);
-      if (!pool.length && replies[0] && !replies[0].error) {
-        pool = core.mergeLyricsResults([replies[0].data]);
-      }
+      const pool = core.filterLyricsMatches(
+        core.mergeLyricsResults(lists, q.track), q.track, q.artist,
+      );
       const duration = getDuration();
-      const match = core.pickLyricsMatch(pool, duration, Infinity);
+      const match = core.pickLyricsMatch(pool, duration, LYRICS_MAX_DIFF);
       if (match) return buildLyricsEntry(match, pool, duration > 0);
     }
 
@@ -211,8 +211,10 @@
         if (!r) return null;
         if (!r.error) {
           reached = true;
-          const pool = core.mergeLyricsResults([r.data], q.track);
-          const match = core.pickLyricsMatch(pool, duration, 15);
+          const pool = core.filterLyricsMatches(
+            core.mergeLyricsResults([r.data], q.track), q.track, q.artist,
+          );
+          const match = core.pickLyricsMatch(pool, duration, LYRICS_MAX_DIFF);
           if (match) {
             const entry = buildLyricsEntry(match, pool, true);
             entry.strict = true;
@@ -348,7 +350,7 @@
     }
     const key = trackKey(track);
     if (!force && key === lyricsState.key) return;
-    loadLyrics(track, key, force);
+    return loadLyrics(track, key, force);
   }
 
   /* ---------------- header ---------------- */
@@ -453,7 +455,7 @@
         message(container, "Searching lyrics…", songName, { loading: true });
         return;
       case "notfound":
-        message(container, "No lyrics found", songName, { retry: true });
+        message(container, "No matching lyrics found", "Artist, version or duration did not match. Try another video or retry.", { retry: true });
         return;
       case "error":
         message(
@@ -721,8 +723,14 @@
       const better = core.pickLyricsMatch(
         lyricsState.results,
         duration,
-        lyricsState.strict ? 15 : Infinity,
+        LYRICS_MAX_DIFF,
       );
+      if (!better) {
+        lyricsState = { ...lyricsState, status: "notfound", synced: false, lines: [], match: null };
+        lyricsCache.set(lyricsState.key, lyricsState);
+        render();
+        return;
+      }
       if (better && better !== lyricsState.match) {
         const entry = buildLyricsEntry(better, lyricsState.results, true);
         entry.strict = lyricsState.strict;

@@ -1,4 +1,4 @@
-/* Queue artwork and desktop mini-player. Uses the existing engine and lyrics
+/* Queue artwork and the shared Picture-in-Picture player. Uses the existing engine and lyrics
    service: no second player, duplicate lyric requests or independent clocks. */
 (function (root) {
   "use strict";
@@ -10,7 +10,7 @@
   const modes = ["vinyl", "square", "hidden"];
   const reduced = root.matchMedia("(prefers-reduced-motion: reduce)");
   let App;
-  let prefs = { open: true, art: "vinyl" };
+  let prefs = { art: "vinyl" };
   let collageKey = null;
   let collageTracks = [];
   let collageOffset = 0;
@@ -21,7 +21,6 @@
   let activeLine = -2;
   let scrollHoldUntil = 0;
   let seeking = false;
-  let drag = null;
 
   function save() {
     try {
@@ -30,12 +29,7 @@
   }
 
   function isOpen() {
-    return (
-      !!App &&
-      ((SB.pip && SB.pip.isDocumentOpen()) ||
-        (prefs.open && root.innerWidth >= 1000)) &&
-      !el("mini-player").hidden
-    );
+    return !!App && !!SB.pip?.isDocumentOpen() && !el("mini-player").hidden;
   }
 
   function image(track) {
@@ -233,48 +227,9 @@
     }
   }
 
-  function clampPosition(x, y) {
-    const rect = el("mini-player").getBoundingClientRect();
-    return {
-      x: Math.max(8, Math.min(x, root.innerWidth - rect.width - 8)),
-      y: Math.max(8, Math.min(y, root.innerHeight - rect.height - 100)),
-    };
-  }
-
-  function position(x, y) {
-    if (SB.pip && SB.pip.isDocumentOpen()) return;
-    const pos = clampPosition(x, y);
-    prefs.x = pos.x;
-    prefs.y = pos.y;
-    const style = el("mini-player").style;
-    style.left = `${pos.x}px`;
-    style.top = `${pos.y}px`;
-    style.right = "auto";
-    style.bottom = "auto";
-  }
-
   function syncVisibility() {
-    if (SB.pip && SB.pip.isDocumentOpen()) {
-      el("mini-player").hidden = false;
-      renderPlayer();
-      return;
-    }
-    const player = el("mini-player");
-    const wasVisible = !player.hidden;
-    player.hidden = !(prefs.open && root.innerWidth >= 1000);
-    el("ctl-mini").setAttribute("aria-expanded", String(!player.hidden));
-    el("ctl-mini").classList.toggle("on", !player.hidden);
-    const label = player.hidden
-      ? "Show in-tab mini-player"
-      : "Hide in-tab mini-player";
-    el("ctl-mini").setAttribute("aria-label", label);
-    el("ctl-mini").title = label;
-    if (!player.hidden) {
-      if (Number.isFinite(prefs.x) && Number.isFinite(prefs.y))
-        position(prefs.x, prefs.y);
-      renderPlayer();
-      if (!wasVisible) SB.lyrics.refreshForCurrent();
-    }
+    el("mini-player").hidden = !SB.pip?.isDocumentOpen();
+    if (isOpen()) renderPlayer();
   }
 
   function setMode(mode) {
@@ -289,7 +244,6 @@
           String(button.dataset.miniArt === mode),
         ),
       );
-    if (isOpen() && Number.isFinite(prefs.x)) position(prefs.x, prefs.y);
     save();
   }
 
@@ -298,32 +252,15 @@
     try {
       const saved = JSON.parse(root.localStorage.getItem(KEY));
       if (saved && typeof saved === "object") {
-        prefs.open = saved.open !== false;
         if (modes.includes(saved.art)) prefs.art = saved.art;
-        if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
-          prefs.x = saved.x;
-          prefs.y = saved.y;
-        }
       }
     } catch (e) {}
     el("mini-prev").onclick = () => App.prevTrack();
     el("mini-next").onclick = () => App.nextTrack();
     el("mini-play").onclick = () => App.togglePlay();
     el("mini-retry").onclick = () => SB.lyrics.refreshForCurrent(true);
-    el("ctl-mini").onclick = () => {
-      prefs.open = !prefs.open;
-      syncVisibility();
-      save();
-    };
     el("mini-close").onclick = () => {
-      if (SB.pip && SB.pip.isDocumentOpen()) {
-        SB.pip.close();
-        return;
-      }
-      prefs.open = false;
-      syncVisibility();
-      save();
-      el("ctl-mini").focus();
+      SB.pip?.close();
     };
     el("mini-player").addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
@@ -361,46 +298,6 @@
         { passive: true },
       ),
     );
-    const handle = el("mini-drag");
-    handle.onpointerdown = (event) => {
-      if (SB.pip && SB.pip.isDocumentOpen()) return;
-      if (event.button !== 0) return;
-      const rect = el("mini-player").getBoundingClientRect();
-      drag = {
-        id: event.pointerId,
-        dx: event.clientX - rect.left,
-        dy: event.clientY - rect.top,
-      };
-      handle.setPointerCapture(event.pointerId);
-    };
-    handle.onpointermove = (event) => {
-      if (drag && event.pointerId === drag.id)
-        position(event.clientX - drag.dx, event.clientY - drag.dy);
-    };
-    const endDrag = () => {
-      drag = null;
-      save();
-    };
-    handle.onpointerup = endDrag;
-    handle.onpointercancel = endDrag;
-    handle.onlostpointercapture = endDrag;
-    handle.onkeydown = (event) => {
-      if (SB.pip && SB.pip.isDocumentOpen()) return;
-      const deltas = {
-        ArrowLeft: [-20, 0],
-        ArrowRight: [20, 0],
-        ArrowUp: [0, -20],
-        ArrowDown: [0, 20],
-      };
-      const delta = deltas[event.key];
-      if (!delta) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const rect = el("mini-player").getBoundingClientRect();
-      position(rect.left + delta[0], rect.top + delta[1]);
-      save();
-    };
-    root.addEventListener("resize", syncVisibility);
     document.addEventListener("visibilitychange", scheduleCollage);
     // View changes do not rebuild the queue, but must pause/resume its animation.
     new MutationObserver(scheduleCollage).observe(el("view-home"), {

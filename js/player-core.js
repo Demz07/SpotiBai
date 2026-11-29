@@ -599,8 +599,10 @@
         let m;
         let last = 0;
         while ((m = stamp.exec(raw)) !== null) {
-          times.push(Number(m[1]) * 60 + Number(m[2].replace(":", ".")));
+          const seconds = Number(m[2].replace(":", "."));
           last = stamp.lastIndex;
+          if (seconds >= 60) continue;
+          times.push(Number(m[1]) * 60 + seconds);
         }
         if (!times.length) return;
         const text = raw.slice(last).trim();
@@ -629,16 +631,28 @@
      video. `maxDiff` (seconds) drops versions too far from the video length;
      use it when the search wasn't narrowed down by artist. */
   function pickLyricsMatch(results, duration, maxDiff = Infinity) {
+    const timed = (r) =>
+      typeof r.syncedLyrics === "string" && parseLRC(r.syncedLyrics).length > 0;
     const list = (Array.isArray(results) ? results : []).filter(
-      (r) => r && (r.syncedLyrics || r.plainLyrics || r.instrumental),
+      (r) =>
+        r &&
+        (timed(r) ||
+          (typeof r.plainLyrics === "string" && r.plainLyrics.trim()) ||
+          r.instrumental === true),
     );
     if (!list.length) return null;
     const d = Number(duration) || 0;
     const diff = (r) => (d && r.duration ? Math.abs(r.duration - d) : 0);
-    const usable = list.filter((r) => diff(r) <= maxDiff);
+    const usable = list.filter(
+      (r) =>
+        (!d ||
+          !Number.isFinite(maxDiff) ||
+          (Number.isFinite(Number(r.duration)) && Number(r.duration) > 0)) &&
+        diff(r) <= maxDiff,
+    );
     if (!usable.length) return null;
     // Synced beats plain unless the synced one is a much longer/shorter cut.
-    const score = (r) => (r.syncedLyrics ? 0 : 20) + Math.min(diff(r), 999);
+    const score = (r) => (timed(r) ? 0 : 20) + Math.min(diff(r), 999);
     return usable.reduce((best, r) => (score(r) < score(best) ? r : best));
   }
 
@@ -676,6 +690,53 @@
       });
     });
     return out;
+  }
+
+  /* A search endpoint is not an identity guarantee: reject other artists,
+     covers/live/remix variants, and unrelated titles even if lengths match. */
+  function filterLyricsMatches(results, title, artist) {
+    const query = cleanLyricsQuery(title, artist);
+    const compact = (value) =>
+      foldText(String(value || "")).folded.replace(
+        /[^a-z0-9\u0080-\uffff]/g,
+        "",
+      );
+    const versions = (value) =>
+      [
+        ...new Set(
+          foldText(value).folded.match(
+            /\b(?:live|remix|acoustic|instrumental|karaoke|cover|nightcore|slowed|sped\s+up)\b/g,
+          ) || [],
+        ),
+      ]
+        .sort()
+        .join("|");
+    const artists = (value) =>
+      String(value)
+        .split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\bfeaturing\b|\s+x\s+)\s*/i)
+        .map(compact)
+        .filter((v) => v.length > 2);
+    const canonicalTitle = (value) =>
+      compact(
+        cleanLyricsQuery(value, "").track.replace(
+          /\b(?:radio edit|album version|single version|original mix)\b/gi,
+          "",
+        ),
+      );
+    const wantedArtists = artists(query.artist);
+    return (Array.isArray(results) ? results : []).filter((result) => {
+      if (!result || !isSameSongName(result.trackName, query.track))
+        return false;
+      if (versions(result.trackName) !== versions(query.track)) return false;
+      if (canonicalTitle(result.trackName) !== canonicalTitle(query.track))
+        return false;
+      if (!query.artist) return true; // Caller must require a known, close duration.
+      const foundArtist = cleanLyricsQuery("", result.artistName).artist;
+      return (
+        compact(foundArtist) === compact(query.artist) ||
+        artists(foundArtist).some((a) => wantedArtists.includes(a))
+      );
+    });
   }
 
   /* Seconds the video runs longer (+) or shorter (-) than the lyrics'
@@ -945,6 +1006,7 @@
     parseArtCache,
     serializeArtCache,
     mergeLyricsResults,
+    filterLyricsMatches,
     lyricsLengthGap,
     tapSyncOffset,
     MAX_LYRICS_OFFSET,

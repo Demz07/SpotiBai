@@ -964,3 +964,75 @@ test("parseBulkInput accepts a pasted share link", () => {
     playlists: [],
   });
 });
+
+test("lyrics identity rejects other artists and live/remix/cover versions", () => {
+  const songs = [
+    { id: 1, trackName: "Song", artistName: "Singer" },
+    { id: 2, trackName: "Song", artistName: "Other Singer" },
+    { id: 3, trackName: "Song (Live)", artistName: "Singer" },
+    { id: 4, trackName: "Song (Remix)", artistName: "Singer" },
+    { id: 5, trackName: "Wrong title", artistName: "Singer" },
+  ];
+  assert.deepEqual(
+    core
+      .filterLyricsMatches(songs, "Song (Official Video)", "Singer - Topic")
+      .map((s) => s.id),
+    [1],
+  );
+  assert.deepEqual(
+    core.filterLyricsMatches(songs, "Song (Live)", "Singer").map((s) => s.id),
+    [3],
+  );
+  assert.equal(
+    core.filterLyricsMatches(
+      [{ trackName: "Despacito", artistName: "Luis Fonsi" }],
+      "Despacito",
+      "LuisFonsiVEVO",
+    ).length,
+    1,
+  );
+});
+
+test("strict lyric duration matching does not treat missing lengths as exact matches", () => {
+  assert.equal(
+    core.pickLyricsMatch([{ syncedLyrics: "[00:01]x" }], 180, 15),
+    null,
+  );
+  assert.equal(
+    core.pickLyricsMatch(
+      [{ duration: 220, syncedLyrics: "[00:01]x" }],
+      180,
+      15,
+    ),
+    null,
+  );
+});
+
+test("lyric identity does not confuse longer song names by the same artist", () => {
+  assert.equal(
+    core.filterLyricsMatches(
+      [{ trackName: "My Song", artistName: "Singer" }],
+      "Song",
+      "Singer",
+    ).length,
+    0,
+  );
+  assert.equal(
+    core.filterLyricsMatches(
+      [{ trackName: "Song (Radio Edit)", artistName: "Singer" }],
+      "Song",
+      "Singer",
+    ).length,
+    1,
+  );
+  assert.deepEqual(core.parseLRC("[00:60.00]Bad stamp\n[00:05.00]Valid"), [
+    { time: 5, text: "Valid" },
+  ]);
+});
+
+test("malformed timestamp text is not preferred over valid plain or timed lyrics", () => {
+  const bad = { id: 1, duration: 180, syncedLyrics: "[00:99]not valid" };
+  const plain = { id: 2, duration: 180, plainLyrics: "Real words" };
+  assert.equal(core.pickLyricsMatch([bad, plain], 180, 15).id, 2);
+  assert.equal(core.pickLyricsMatch([bad], 180, 15), null);
+});

@@ -95,7 +95,7 @@
       insecure:
         "Picture-in-Picture requires HTTPS (or localhost). Open the secure published site to use a floating window.",
       unsupported:
-        "This browser does not expose the Picture-in-Picture APIs needed for this player. Try a browser with Document or video Picture-in-Picture support. Mobile Safari and some in-app browsers may not support canvas-based PiP. The in-page player and available lock-screen media controls still work; a website cannot force an overlay permission.",
+        "This browser does not expose the Picture-in-Picture APIs needed for this player. Try a browser with Document or video Picture-in-Picture support. Mobile Safari and some in-app browsers may not support canvas-based PiP. The bottom playback bar and available lock-screen media controls still work; a website cannot force an overlay permission.",
     };
     el("pip-support").textContent = descriptions[kind];
     el("pip-art").value = SB.visuals.getMode();
@@ -315,6 +315,9 @@
         )
       : 0;
     if (valid && snapshot.status === "ok") {
+      c.fillStyle = "#91a699";
+      c.font = "14px sans-serif";
+      c.fillText(synced ? "SYNCED LYRICS" : "PLAIN LYRICS · NO TIMESTAMPS", 320, y + 118);
       const start = Math.max(0, index - 1);
       for (
         let i = start;
