@@ -604,10 +604,6 @@
   function updateProgressUI() {
     SB.visuals.updateProgress();
     if (isDraggingSeek) return;
-    if (SB.engine.endedFallbackDue()) {
-      handleTrackEnded();
-      return;
-    }
     const { current, duration } = times();
     const pct = duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0;
     $id("np-seek-fill").style.width = `${pct}%`;
@@ -733,6 +729,7 @@
       if (history.length > 200) history.shift();
     }
     state.currentIndex = index;
+    $id("playback-notice").hidden = true;
     const track = state.queue[index];
     SB.engine.load(track.id, { autoplay });
     resetProgressUI();
@@ -744,7 +741,8 @@
     });
     SB.lyrics.onTrackChange();
     updateMediaSession();
-    if (autoplay) startLoop();
+    // The actual PLAYING event starts visual updates; queue monitoring lives
+    // in the engine and does not require animation frames.
   }
 
   function activateIndex(idx) {
@@ -858,7 +856,8 @@
     flash("NO MATCHING PLAYABLE SONGS");
   }
 
-  function handleTrackEnded() {
+  function handleTrackEnded(payload) {
+    if (payload && payload.seq !== SB.engine.seq) return;
     if (!SB.engine.isReady() || !state.queue.length) return;
     if (!getPlaybackIndices().includes(state.currentIndex)) {
       nextTrack();
@@ -875,6 +874,7 @@
   }
 
   function stopPlayback() {
+    $id("playback-notice").hidden = true;
     SB.engine.stop();
     state.isPlaying = false;
     stopLoop();
@@ -1317,6 +1317,7 @@
      ============================================================ */
   function onEngineState(msg) {
     if (msg.state === "playing") {
+      $id("playback-notice").hidden = true;
       state.consecutiveErrorCount = 0;
       state.isPlaying = true;
       renderNowPlaying();
@@ -1345,6 +1346,19 @@
     } else if (msg.state === "unstarted") {
       // ignore — covers cue/loading transitions
     }
+  }
+
+  function onPlaybackBlocked(payload) {
+    if (payload?.seq !== SB.engine.seq) return;
+    state.isPlaying = false;
+    stopLoop();
+    renderNowPlaying();
+    renderRpQueue();
+    updateMediaSession();
+    $id("playback-notice-text").textContent = payload.reason === "background"
+      ? "Playback could not continue in the background. Your browser/OS may have suspended YouTube. Return here and tap Resume; your queue is kept."
+      : "Your browser blocked playback. Tap Resume to continue this song. Background playback depends on your browser, OS and YouTube.";
+    $id("playback-notice").hidden = false;
   }
 
   function onEngineError(payload) {
@@ -1400,6 +1414,8 @@
   }
 
   function wire() {
+    $id("playback-resume").onclick = () => SB.engine.play();
+    $id("playback-notice-dismiss").onclick = () => { $id("playback-notice").hidden = true; };
     /* navigation (sidebar + mobile bottom tabs) */
     document.querySelectorAll(".nav-item, .bn-item[data-view]").forEach((btn) => {
       btn.onclick = () => showView(btn.dataset.view);
@@ -1602,6 +1618,7 @@
     SB.engine.on("state", onEngineState);
     SB.engine.on("ended", handleTrackEnded);
     SB.engine.on("error", onEngineError);
+    SB.engine.on("blocked", onPlaybackBlocked);
     SB.engine.on("status", (s) => flash(s.text, true));
 
     root.addEventListener("hashchange", () => receiveSharedLink(false));

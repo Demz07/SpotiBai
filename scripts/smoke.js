@@ -369,6 +369,30 @@ async function main() {
   await sleep(20);
   check("ENDED advances track", mock.videoId !== beforeEnded, `got ${mock.videoId}`);
 
+  // Lose the IFrame event, reset its ended clock, and hide the page. The engine
+  // monitor (not the visual loop) must still progress the real app queue.
+  const realNow = window.Date.now;
+  const hiddenBefore = Object.getOwnPropertyDescriptor(doc, "hidden");
+  Object.defineProperty(doc, "hidden", { value: true, configurable: true });
+  window.Date.now = () => realNow() + 5000;
+  const beforeMissedEnd = mock.videoId;
+  mock.time = 0;
+  mock.state = PS.ENDED;
+  await sleep(1150);
+  check("hidden-page missed ENDED advances queue without a near-end clock", mock.videoId !== beforeMissedEnd);
+  window.Date.now = realNow;
+  if (hiddenBefore) Object.defineProperty(doc, "hidden", hiddenBefore);
+  else delete doc.hidden;
+  const afterMissedEnd = mock.videoId;
+  mock.config.events.onStateChange({ data: PS.ENDED }); // Late stale event, player is already PLAYING.
+  check("late ENDED cannot skip the newly playing song", mock.videoId === afterMissedEnd);
+  mock.state = PS.UNSTARTED;
+  mock.config.events.onAutoplayBlocked();
+  check("browser-blocked autoplay preserves the current song", mock.videoId === afterMissedEnd && !$("playback-notice").hidden && !window.App.state.isPlaying);
+  $("playback-resume").click();
+  check("Resume continues the preserved song", mock.videoId === afterMissedEnd && window.App.state.isPlaying && $("playback-notice").hidden);
+
+
   /* ---- toggles ---- */
   console.log("\n[transport toggles]");
   $("ctl-shuffle").click();

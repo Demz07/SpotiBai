@@ -349,3 +349,59 @@ test("back/forward and delayed Search focus cannot reactivate a filter after lea
   assert.equal(App.state.view, "home");
   assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 1, 2, 3]);
 });
+
+test("blocked background start preserves selection and queue; Resume is a real play request without a skip", async (t) => {
+  const { w, App, engine, handlers, el, loads, current } = await setup(t);
+  App.playTrack(1);
+  const before = loads.length;
+  const seq = engine.seq;
+  handlers.blocked({ seq, reason: "background" });
+  assert.equal(current(), 1);
+  assert.equal(App.state.isPlaying, false);
+  assert.equal(App.state.queue.some((track) => track.failed), false);
+  assert.equal(el("playback-notice").hidden, false);
+  assert.match(el("playback-notice-text").textContent, /queue is kept/);
+  assert.equal(w.navigator.mediaSession.playbackState, "paused");
+  el("playback-resume").click();
+  assert.equal(current(), 1);
+  assert.equal(engine.seq, seq);
+  assert.equal(loads.length, before, "no next/load or queue restart");
+  assert.equal(App.state.isPlaying, true);
+  assert.equal(el("playback-notice").hidden, true);
+  assert.equal(w.navigator.mediaSession.playbackState, "playing");
+});
+
+test("autoplay policy blocking is not a track error; stale blocked/ended events cannot affect a new song", async (t) => {
+  const { App, engine, handlers, el, media, current } = await setup(t);
+  App.playTrack(0);
+  const old = engine.seq;
+  App.playTrack(1);
+  handlers.blocked({ seq: old, reason: "autoplay" });
+  handlers.ended({ seq: old });
+  assert.equal(current(), 1);
+  assert.equal(App.state.isPlaying, true);
+  assert.equal(el("playback-notice").hidden, true);
+  handlers.blocked({ seq: engine.seq, reason: "autoplay" });
+  assert.equal(App.state.queue[1].failed, undefined);
+  assert.match(el("playback-notice-text").textContent, /browser blocked playback/);
+  media.play();
+  assert.equal(el("playback-notice").hidden, true);
+  assert.equal(current(), 1);
+  assert.equal(App.state.isPlaying, true);
+});
+
+test("hidden-page ended events still traverse Search matches and repeat without a visual frame", async (t) => {
+  const { w, App, query, engine, handlers, current, el } = await setup(t);
+  Object.defineProperty(w.document, "hidden", { value: true });
+  App.playTrack(0);
+  query("match");
+  handlers.ended({ seq: engine.seq });
+  assert.equal(current(), 2);
+  el("ctl-repeat").click();
+  const seq = engine.seq;
+  engine.time = 179;
+  handlers.ended({ seq });
+  assert.equal(current(), 2);
+  assert.equal(engine.time, 0);
+  assert.equal(engine.seq, seq);
+});
