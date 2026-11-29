@@ -287,3 +287,37 @@ test("plain lyrics, instrumentals, network failures and empty queues have safe s
   assert.equal(el("mini-seek").disabled, true);
   assert.match(el("mini-lyrics").textContent, /Add a song/);
 });
+
+test("lyrics display preference defaults on, validates stored values and restores a saved choice", (t) => {
+  for (const prefs of [{ art: "square" }, { lyrics: "false" }, { lyrics: false }]) {
+    const { visuals, el, w } = setup(t, { prefs });
+    const expected = prefs.lyrics !== false;
+    assert.equal(visuals.getLyricsVisible(), expected);
+    assert.equal(el("mini-lyrics-section").hidden, !expected);
+    assert.equal(el("mini-lyrics-toggle").getAttribute("aria-expanded"), String(expected));
+    visuals.setLyricsVisible(!expected);
+    const saved = JSON.parse(w.localStorage.getItem("spotibai:mini-player"));
+    assert.equal(saved.lyrics, !expected);
+    const restored = setup(t, { prefs: saved });
+    assert.equal(restored.visuals.getLyricsVisible(), !expected);
+    assert.equal(restored.el("mini-lyrics-section").hidden, expected);
+  }
+});
+
+test("hidden lyrics catch up to the latest track and clock when shown without restarting playback", (t) => {
+  const { visuals, el, App, lyrics, calls, clock } = setup(t);
+  el("mini-lyrics-toggle").click();
+  assert.equal(el("mini-lyrics-section").hidden, true);
+  assert.equal(el("pip-lyrics").value, "hide");
+  App.state.currentIndex = 1;
+  clock.current = 24;
+  lyrics({ trackId: tracks[1].id, key: "next", status: "ok", synced: true,
+    offset: 0, lead: 0, lines: [{ time: 0, text: "Start of next song" }, { time: 20, text: "Now singing" }] });
+  el("mini-lyrics-toggle").click();
+  assert.equal(el("mini-lyrics-section").hidden, false);
+  assert.equal(el("mini-lyrics").querySelector(".active").textContent, "Now singing");
+  el("mini-lyrics").querySelector(".active").click();
+  assert.deepEqual(calls.at(-1), ["seek", 20]);
+  assert.equal(calls.some(([action]) => ["play", "next", "prev", "lyrics"].includes(action)), false);
+  assert.equal(visuals.getLyricsVisible(), true);
+});

@@ -10,7 +10,7 @@
   const modes = ["vinyl", "square", "hidden"];
   const reduced = root.matchMedia("(prefers-reduced-motion: reduce)");
   let App;
-  let prefs = { art: "vinyl" };
+  let prefs = { art: "vinyl", lyrics: true };
   let collageKey = null;
   let collageTracks = [];
   let collageOffset = 0;
@@ -147,7 +147,7 @@
   }
 
   function updateLyrics() {
-    if (!isOpen()) return;
+    if (!isOpen() || !prefs.lyrics) return;
     const snapshot = SB.lyrics.snapshot();
     const track = App.state.queue[App.state.currentIndex];
     const status = !track
@@ -247,18 +247,33 @@
     save();
   }
 
+  function setLyricsVisible(visible) {
+    if (typeof visible !== "boolean") return;
+    prefs.lyrics = visible;
+    el("mini-lyrics-section").hidden = !visible;
+    const toggle = el("mini-lyrics-toggle");
+    toggle.textContent = visible ? "Hide lyrics" : "Show lyrics";
+    toggle.setAttribute("aria-expanded", String(visible));
+    el("pip-lyrics").value = visible ? "show" : "hide";
+    save();
+    if (visible) updateLyrics();
+    SB.pip?.refresh?.();
+  }
+
   function init(app) {
     App = app;
     try {
       const saved = JSON.parse(root.localStorage.getItem(KEY));
       if (saved && typeof saved === "object") {
         if (modes.includes(saved.art)) prefs.art = saved.art;
+        if (typeof saved.lyrics === "boolean") prefs.lyrics = saved.lyrics;
       }
     } catch (e) {}
     el("mini-prev").onclick = () => App.prevTrack();
     el("mini-next").onclick = () => App.nextTrack();
     el("mini-play").onclick = () => App.togglePlay();
     el("mini-retry").onclick = () => SB.lyrics.refreshForCurrent(true);
+    el("mini-lyrics-toggle").onclick = () => setLyricsVisible(!prefs.lyrics);
     el("mini-close").onclick = () => {
       SB.pip?.close();
     };
@@ -307,6 +322,7 @@
     if (reduced.addEventListener)
       reduced.addEventListener("change", scheduleCollage);
     setMode(prefs.art);
+    setLyricsVisible(prefs.lyrics);
     syncVisibility();
   }
 
@@ -320,5 +336,7 @@
     syncVisibility,
     setMode,
     getMode: () => prefs.art,
+    setLyricsVisible,
+    getLyricsVisible: () => prefs.lyrics,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

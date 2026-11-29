@@ -322,6 +322,11 @@ async function main() {
   $("mini-lyrics").querySelector("button").click();
   check("compact lyric click seeks shared engine", mock.time === 0);
   window.fetch = offlineFetch;
+  $("mini-lyrics-toggle").click();
+  check("desktop floating lyrics can be hidden", $("mini-lyrics-section").hidden && $("mini-lyrics-toggle").textContent === "Show lyrics");
+  check("lyrics toggle does not pause playback", window.App.state.isPlaying);
+  $("mini-lyrics-toggle").click();
+  check("desktop floating lyrics can be shown", !$("mini-lyrics-section").hidden && $("mini-lyrics-toggle").getAttribute("aria-expanded") === "true");
 
   check("external Document PiP adopts player", !doc.getElementById("mini-player") && !!pipWindow.document.getElementById("mini-player"));
   pipWindow.document.getElementById("mini-next").click();

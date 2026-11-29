@@ -18,10 +18,16 @@ installs as a PWA.
   queue and pauses when the tab/Home view is hidden or reduced motion is enabled
 - **Cross-tab floating player (Picture-in-Picture)** — use **Float** on the
   phone bottom bar or the Picture-in-Picture icon on tablet/desktop. Choose
-  **Vinyl**, **Square**, or **Lyrics only**, then tap **Open floating window**.
+  **Vinyl**, **Square**, or **No cover**, and choose **Show lyrics / Hide lyrics**
+  under **Lyrics display**, then tap **Open floating window**. For lyrics only,
+  choose **No cover** with **Show lyrics**.
   Switch tabs/apps, or move the browser-managed window to another monitor.
   Document PiP keeps the interactive controls and clickable synced lyrics;
-  video PiP shows artwork/lyrics with native/system playback controls instead.
+  its **Show lyrics / Hide lyrics** button changes the display inside the floating
+  desktop window, without stopping playback. The preference is saved on this
+  device and also used by the launcher and video PiP. Showing lyrics again
+  catches up to the current song/time. Video PiP uses native/system playback
+  controls instead of clickable HTML controls.
 - **No duplicate desktop overlay** — the old in-tab mini-player toggle is
   removed. The shared player is only shown inside Document PiP; artwork style
   is still saved on this device.
@@ -139,7 +145,7 @@ The launcher detects browser APIs, not screen width or user-agent strings.
   and the network. If all candidates fail, a music-note placeholder remains.
   Loaded images redraw immediately without waiting for the background interval;
   late artwork from another song or a closed window is ignored. **Square** shows
-  a larger thumbnail; **Lyrics only** deliberately hides it.
+  a larger thumbnail; **No cover** deliberately hides it.
 - Some mobile browsers (including Safari versions without canvas-based PiP)
   cannot provide this view. Installing the PWA does not grant missing PiP APIs.
 - YouTube remains the only audio source in the original tab. Browser/OS power

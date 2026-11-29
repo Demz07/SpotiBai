@@ -3751,3 +3751,19 @@ html.vt-on .view.active {
   .topbar .search-pill input { min-width: 0; }
   .install-app-btn { padding: 8px 10px; font-size: 11px; }
 }
+
+/* Remains inside the adopted desktop PiP player, not in the source tab. */
+.mini-player .mini-lyrics-toggle {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  margin: 12px 0 8px;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  color: #d9f9e3;
+  background: #ffffff08;
+  font-size: 12px;
+  font-weight: 700;
+}
+.mini-player .mini-lyrics-toggle:hover { background: #ffffff15; }
+.mini-lyrics-section[hidden] { display: none; }
