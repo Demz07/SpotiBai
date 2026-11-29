@@ -380,3 +380,13 @@ test("choosing the current search match updates the scope without reloading or s
   assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 2]);
   assert.match(el("search-playback-note").textContent, /selected search matches/);
 });
+
+
+test("search help stays concise and never advertises first-match autoplay", () => {
+  const dom = new JSDOM(html);
+  const card = dom.window.document.querySelector("#search-tips .tip-card");
+  assert.equal(card.querySelector(".tip-shortcut"), null);
+  assert.doesNotMatch(card.textContent, /play the first match/i);
+  assert.equal(card.querySelector(".tip-footnote").textContent, "Your music keeps playing. Choose a result to play it.");
+  dom.window.close();
+});
