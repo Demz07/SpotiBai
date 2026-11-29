@@ -597,3 +597,16 @@ test("adopted desktop floating lyrics use saved display settings and update whil
   await pip.open();
   assert.equal(windows[1].document.getElementById("mini-lyrics").dataset.view, "karaoke");
 });
+
+test("desktop floating document hides scrollbar chrome without disabling scrolling", async (t) => {
+  const { pip, windows } = setup(t);
+  await pip.open();
+  const doc = windows[0].document;
+  const styles = [...doc.querySelectorAll("style")].map((style) => style.textContent).join("\n");
+  assert.match(styles, /body \{ display: block; overflow: auto;/);
+  assert.match(styles, /html, body \{ scrollbar-width: none;/);
+  assert.match(styles, /body::-webkit-scrollbar \{ display: none;/);
+  const css = fs.readFileSync(path.join(__dirname, "../css/styles.css"), "utf8");
+  assert.match(css, /\.mini-lyrics \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/);
+  assert.match(css, /\.mini-lyrics::-webkit-scrollbar \{\s*display: none;/);
+});
