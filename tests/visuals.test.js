@@ -493,3 +493,22 @@ test("manual interaction briefly pauses auto-follow, but a focused lyric never d
   assert.equal(w.document.activeElement, container.children[1]);
   assert.equal(container.scrollTop, 160, "automatic following resumes even though an old lyric retains focus");
 });
+
+test("portrait/landscape layout validates and saves independently of lyrics visibility and art", (t) => {
+  for (const layout of [undefined, "invalid", "landscape", "portrait"]) {
+    const { w, visuals, el } = setup(t, { prefs: { art: "square", lyrics: false, layout } });
+    const expected = layout === "landscape" ? "landscape" : "portrait";
+    assert.equal(visuals.getLayout(), expected);
+    assert.equal(el("mini-layout").value, expected);
+    assert.equal(el("pip-layout").value, expected);
+    visuals.setLayout("landscape");
+    assert.equal(el("mini-player").dataset.layout, "landscape");
+    assert.equal(visuals.getMode(), "square");
+    assert.equal(visuals.getLyricsVisible(), false);
+    const saved = JSON.parse(w.localStorage.getItem("spotibai:mini-player"));
+    const reopened = setup(t, { prefs: saved });
+    assert.equal(reopened.visuals.getLayout(), "landscape");
+    visuals.setLayout("bad-layout");
+    assert.equal(visuals.getLayout(), "landscape");
+  }
+});

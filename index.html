@@ -1038,6 +1038,12 @@
     >
       <h2 id="pip-dialog-title">Float outside this tab</h2>
       <p id="pip-support"></p>
+      <label for="pip-layout">Window layout</label>
+      <select id="pip-layout">
+        <option value="portrait">Portrait — lyrics below</option>
+        <option value="landscape">Landscape — lyrics at the side</option>
+      </select>
+      <p class="pip-limits">On phones/tablets, choose the layout here before opening PiP. Native video PiP cannot contain clickable layout controls. Your browser/OS controls the final window size; reopen the window if its aspect ratio does not update.</p>
       <label for="pip-art">Artwork</label>
       <select id="pip-art">
         <option value="vinyl">Spinning vinyl</option>
@@ -1072,6 +1078,7 @@
       id="mini-player"
       aria-label="Floating music player"
       data-art="vinyl"
+      data-layout="portrait"
       hidden
     >
       <header class="mini-header">
@@ -1079,11 +1086,22 @@
           class="mini-drag"
           id="mini-drag"
           type="button"
-          aria-label="Move player with arrow keys or drag"
-          title="Drag to move · arrow keys to reposition"
+          aria-label="SpotiBai floating player"
+          title="SpotiBai"
         >
-          <span aria-hidden="true">⠿</span> NOW SPINNING
+          <svg class="mini-brand-logo" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="12" fill="#1DB954" />
+            <g stroke="#000" stroke-width="1.55" fill="none" stroke-linecap="round">
+              <path d="M6.4 9.4c3.9-1.2 8.4-.8 11.5 1.3" />
+              <path d="M7.2 12.7c3.1-.9 6.7-.6 9.3 1" />
+              <path d="M8 15.9c2.4-.7 5.2-.5 7.4.8" />
+            </g>
+          </svg><span class="mini-brand-name">SpotiBai</span>
         </button>
+        <select id="mini-layout" class="mini-layout" aria-label="Floating window layout">
+          <option value="portrait">Portrait</option>
+          <option value="landscape">Landscape</option>
+        </select>
         <button
           class="mini-popout"
           id="mini-popout"
@@ -1105,6 +1123,7 @@
         </button>
       </header>
       <div class="mini-body">
+        <div class="mini-main">
         <div class="mini-art-wrap" aria-hidden="true">
           <div class="mini-record">
             <img id="mini-art" alt="" /><span class="mini-spindle"></span>
@@ -1165,6 +1184,8 @@
             </svg>
           </button>
         </div>
+        </div>
+        <div class="mini-lyrics-pane">
         <button class="mini-lyrics-toggle" id="mini-lyrics-toggle" type="button" aria-expanded="true" aria-controls="mini-lyrics-section">Hide lyrics</button>
         <section id="mini-lyrics-section" class="mini-lyrics-section" aria-label="Floating player lyrics">
           <div class="mini-lyrics-head">
@@ -1182,6 +1203,7 @@
             <p>Play a song to see its lyrics.</p>
           </div>
         </section>
+        </div>
       </div>
     </section>
 

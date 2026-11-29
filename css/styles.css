@@ -3883,3 +3883,38 @@ html.vt-on .view.active {
   .lib-toolbar .inline-search { flex: 1 1 140px; }
   .lib-selection { padding: 10px 14px; gap: 10px; }
 }
+
+/* Saved PiP orientation, independent of the source device's orientation. */
+.mini-drag .mini-brand-logo { width: 22px; height: 22px; flex: none; }
+.mini-drag .mini-brand-name { font-size: 11px; color: #c9dfd0; letter-spacing: .3px; }
+.mini-header .mini-drag:disabled { opacity: 1; }
+.mini-layout {
+  margin-left: auto;
+  max-width: 112px;
+  padding: 5px;
+  border: 1px solid #ffffff35;
+  border-radius: 6px;
+  background: #202b24;
+  color: #eee;
+  font: inherit;
+  font-size: 11px;
+}
+.mini-main, .mini-lyrics-pane { min-width: 0; }
+.mini-player[data-layout="landscape"] .mini-body {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 18px;
+  padding: 12px 16px 18px;
+}
+.mini-player[data-layout="landscape"] .mini-art-wrap {
+  width: min(140px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}
+.mini-player[data-layout="landscape"] .mini-lyrics-pane {
+  border-left: 1px solid #ffffff20;
+  padding-left: 16px;
+}
+.mini-player[data-layout="landscape"] .mini-lyrics-toggle { margin-top: 0; }
+.mini-player[data-layout="landscape"] #mini-title { font-size: 18px; }
