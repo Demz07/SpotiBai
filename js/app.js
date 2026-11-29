@@ -755,6 +755,9 @@
     state.currentIndex = index;
     $id("playback-notice").hidden = true;
     const track = state.queue[index];
+    if (!SB.engine.isReady()) {
+      pendingPlay = autoplay && SB.playerLoader?.status !== "unavailable";
+    }
     SB.engine.load(track.id, { autoplay });
     resetProgressUI();
     renderAll();
@@ -820,6 +823,10 @@
       return;
     }
     if (!SB.engine.isReady()) {
+      if (SB.playerLoader?.status === "unavailable") {
+        flash("YOUTUBE UNAVAILABLE — USE RETRY YOUTUBE");
+        return;
+      }
       // Remember the intent — the engine plays the pre-cued track on ready.
       pendingPlay = true;
       flash("LOADING PLAYER...", true);
@@ -925,6 +932,7 @@
   }
 
   function stopPlayback() {
+    pendingPlay = false;
     $id("playback-notice").hidden = true;
     SB.engine.stop();
     state.isPlaying = false;
@@ -1389,8 +1397,8 @@
   function setupMediaSessionHandlers() {
     if (!("mediaSession" in navigator)) return;
     const handlers = [
-      ["play", () => SB.engine.play()],
-      ["pause", () => SB.engine.pause()],
+      ["play", () => SB.engine.isReady() ? SB.engine.play() : togglePlay()],
+      ["pause", () => { pendingPlay = false; SB.engine.pause(); }],
       ["previoustrack", () => prevTrack()],
       ["nexttrack", () => nextTrack()],
     ];
@@ -1755,6 +1763,11 @@
         e.preventDefault();
         prevTrack();
       }
+    });
+
+    root.addEventListener("spotibai:player-unavailable", () => {
+      pendingPlay = false; // A late connection must not start unexpected audio.
+      flash("YOUTUBE COULD NOT LOAD — YOUR LIBRARY IS STILL AVAILABLE");
     });
 
     /* engine events */

@@ -121,9 +121,9 @@ installs as a PWA.
 - **Installable PWA** — web app manifest, generated icons, standalone display;
   a service worker caches the app shell for **instant startup** and offline
   use (live data — lyrics, metadata, playback — always hits the network)
-- **Faster first play** — the YouTube API script loads deferred in parallel
-  with the page, and the current song is pre-cued the moment the player is
-  ready, so the first Play tap starts almost immediately
+- **Non-blocking playback setup** — the YouTube API loads asynchronously after
+  the local UI boots, and the current song is pre-cued when the player becomes
+  ready. A stalled or blocked API no longer holds up local navigation.
 - **Smooth transitions** — View Transitions API crossfades between views
   (where supported), slide-in right panel and tab fades — all respecting
   `prefers-reduced-motion`
@@ -357,3 +357,27 @@ registration. Actual Brave/Android/iOS OS-level installation needs a device chec
 - Built from the pocket-mp3-player logic by the same author — if you like the
   Y2K hardware widget itself, check it out:
   [Demz07/pocket-mp3-player](https://github.com/Demz07/pocket-mp3-player).
+
+
+## Brave / slow-connection startup
+
+- Local navigation, the queue and saved playlists boot without waiting for
+  YouTube or Google Fonts. Font loading is optional/non-render-blocking, with
+  system-font fallbacks. The player API is loaded asynchronously after local
+  UI initialization.
+- If the API or embedded player does not become ready within 12 seconds, a
+  connection notice offers **Retry YouTube**. The library remains usable.
+  Failed startup cancels pending autoplay intent so a late connection does not
+  unexpectedly start audio. Browser autoplay permission is still required.
+- If Brave Shields blocks the embedded YouTube player, check its site-specific
+  controls and allow YouTube only if you trust it. The app neither disables
+  Shields nor bypasses browser privacy/security settings. It cannot play
+  YouTube when the required third-party service is blocked or unavailable.
+- The service worker serves a version-matched HTML/JS/CSS shell, avoiding a new
+  page paired with old cached scripts. An available worker update shows
+  **Reload update**, which stops playback only when you choose to reload.
+  Offline playback of YouTube audio is not supported. Cache/storage failures
+  fall back to network where possible and artwork quota failures do not hide
+  successfully downloaded images.
+- Verification uses automated tests and Chromium fault simulations; physical
+  Android Brave/Shields behavior still needs device testing.

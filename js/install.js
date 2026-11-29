@@ -12,6 +12,7 @@
   let installed = false;
   let worker = "unsupported";
   let outcome = "";
+  let updateAvailable = false;
 
   function appWindow() {
     return !!(standalone?.matches || minimal?.matches || root.navigator.standalone === true);
@@ -49,6 +50,7 @@
   }
 
   function render() {
+    if (el("site-update-notice")) el("site-update-notice").hidden = !updateAvailable;
     const button = el("install-app");
     if (!button) return; // Early browser events can arrive before body parsing.
     const done = appWindow() || installed;
@@ -119,6 +121,12 @@
     if (!topLevel()) { worker = "open site directly"; render(); return; }
     if (!("serviceWorker" in navigator)) { render(); return; }
     worker = "preparing";
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener?.("controllerchange", () => {
+      if (!hadController) return; // First install is not an update.
+      updateAvailable = true;
+      render(); // Never interrupt playback with an automatic reload.
+    });
     try {
       const registration = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
       worker = registration.active ? "ready" : "preparing";
@@ -147,6 +155,8 @@
   }
 
   function initUI() {
+    const reload = el("site-update-reload");
+    if (reload) reload.onclick = () => root.location.reload();
     el("install-app").onclick = () => pendingPrompt ? promptInstall() : showHelp();
     el("install-confirm").onclick = promptInstall;
     el("install-dismiss").onclick = hideHelp;

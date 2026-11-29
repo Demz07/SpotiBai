@@ -295,8 +295,8 @@ async function main() {
     (s.getAttribute("src") || "").includes("iframe_api"),
   );
   check(
-    "youtube API script deferred in <head>",
-    !!ytApi && ytApi.hasAttribute("defer") && !!ytApi.closest("head"),
+    "YouTube loading is isolated from app startup",
+    !ytApi || ytApi.async === true,
   );
   $("bn-add").click();
   await sleep(20);

@@ -572,3 +572,36 @@ test("full queue rejects missing playlist songs atomically; Search exits a playl
   assert.equal(App.state.queue.some((t) => t.id === original[0].id), false);
   assert.equal(el("playlist-playback").hidden, true);
 });
+
+
+test("selecting a track before YouTube is ready preserves play intent, but a failed connection cancels it", async t => {
+  const { w, App, engine, handlers } = await setup(t);
+  let ready = false;
+  engine.isReady = () => ready;
+  const requests = [];
+  const load = engine.load.bind(engine);
+  engine.load = (id, options) => { requests.push({ id, autoplay: options.autoplay }); if (ready) load(id, options); };
+  App.playTrack(1);
+  ready = true; handlers.ready();
+  assert.equal(requests.at(-1).id, tracks[1].id);
+  assert.equal(requests.at(-1).autoplay, true);
+  ready = false;
+  App.playTrack(2);
+  w.dispatchEvent(new w.Event("spotibai:player-unavailable"));
+  ready = true; handlers.ready();
+  assert.equal(requests.at(-1).id, tracks[2].id);
+  assert.equal(requests.at(-1).autoplay, false, "a late API must not start audio after reporting failure");
+});
+
+
+test("system Pause cancels play requested before YouTube becomes ready", async t => {
+  const { App, engine, handlers, media } = await setup(t);
+  let ready = false;
+  engine.isReady = () => ready;
+  const requests = [];
+  engine.load = (id, options) => requests.push(options.autoplay);
+  App.playTrack(1);
+  media.pause();
+  ready = true; handlers.ready();
+  assert.equal(requests.at(-1), false);
+});

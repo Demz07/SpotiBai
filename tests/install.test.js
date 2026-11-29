@@ -18,12 +18,15 @@ async function setup(t, options = {}) {
   const w = dom.window;
   const calls = [];
   const listeners = [];
+  const workerEvents = {};
   const media = { matches: !!options.standalone, addEventListener(event, fn) { listeners.push(fn); } };
   if (options.iosStandalone) Object.defineProperty(w.navigator, "standalone", { value: true });
   w.matchMedia = () => media;
   if (options.ua) Object.defineProperty(w.navigator, "userAgent", { value: options.ua });
   if (options.worker !== false) Object.defineProperty(w.navigator, "serviceWorker", {
     value: {
+      controller: options.controlled ? {} : null,
+      addEventListener(type, fn) { workerEvents[type] = fn; },
       register(url, config) {
         calls.push({ url, config });
         return options.workerError ? Promise.reject(new Error("offline")) : Promise.resolve({ active: true });
@@ -45,7 +48,7 @@ async function setup(t, options = {}) {
     w.dispatchEvent(event);
     return event;
   };
-  return { w, el, calls, offer, media, listeners };
+  return { w, el, calls, offer, media, listeners, workerEvents };
 }
 
 test("captures early install event, registers worker before UI/player boot, prompts only on click", async (t) => {
@@ -185,7 +188,7 @@ test("manifest, icons, early loading and service-worker shell are project-path s
   }
   assert.ok(manifest.icons.some((i) => i.sizes === "192x192" && i.purpose === "any"));
   assert.ok(manifest.icons.some((i) => i.sizes === "512x512" && i.purpose === "any"));
-  assert.ok(html.indexOf('src="js/install.js"') < html.indexOf("youtube.com/iframe_api"));
+  assert.ok(html.indexOf('src="js/install.js"') < html.indexOf('src="js/player-loader.js"'));
   const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
   const shell = sw.match(/const SHELL = (\[[\s\S]*?\]);/)[1];
   const files = JSON.parse(shell.replace(/,\s*]/, "]"));
@@ -215,4 +218,18 @@ test("display-mode changes hide install UI and close stale installation guidance
   media.matches = false;
   listeners.forEach((fn) => fn());
   assert.equal(el("install-app").hidden, false, "normal browser tab can still access install help");
+});
+
+
+test("worker update offers a manual reload without interrupting playback; first install stays quiet", async t => {
+  const s = await setup(t, { controlled: true });
+  await tick();
+  assert.equal(s.el("site-update-notice").hidden, true);
+  s.workerEvents.controllerchange();
+  assert.equal(s.el("site-update-notice").hidden, false);
+  assert.match(s.el("site-update-notice").textContent, /Playback will stop/);
+  const first = await setup(t);
+  await tick();
+  first.workerEvents.controllerchange();
+  assert.equal(first.el("site-update-notice").hidden, true);
 });

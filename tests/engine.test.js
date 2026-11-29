@@ -8,13 +8,13 @@ const core = require("../js/player-core.js");
 const ID = "dQw4w9WgXcQ";
 const source = fs.readFileSync(path.join(__dirname, "../js/engine.js"), "utf8");
 
-function setup() {
+function setup(options = {}) {
   const players = [];
   const timers = new Map();
   const intervals = new Map();
   const lifecycle = {};
   const docEvents = {};
-  const document = { hidden: false, addEventListener(type, fn) { docEvents[type] = fn; } };
+  const document = { hidden: false, getElementById() { return null; }, addEventListener(type, fn) { docEvents[type] = fn; } };
   let now = 10000;
   let timerId = 0;
   const states = { PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5, ENDED: 0 };
@@ -66,9 +66,10 @@ function setup() {
   });
   vm.runInContext(source, context);
   context.onYouTubeIframeAPIReady();
-  players.forEach((player) => player.options.events.onReady());
+  if (!options.notReady) players.forEach((player) => player.options.events.onReady());
   return {
     engine: context.SB.engine,
+    apiReady: context.onYouTubeIframeAPIReady,
     players,
     timers,
     intervals,
@@ -341,4 +342,28 @@ test("handoff retries never override cue-only loads, explicit pause, autoplay re
     state(5); advance(); poll(); docEvents.visibilitychange();
     assert.equal(players[0].calls.length, before, mode);
   }
+});
+
+
+test("duplicate API callbacks cannot create extra players", () => {
+  const { players, apiReady } = setup();
+  apiReady(); apiReady();
+  assert.equal(players.length, 2);
+});
+
+test("retrying a blocked initialization ignores late callbacks from discarded players", () => {
+  const { engine, players } = setup({ notReady: true });
+  const old = players[0];
+  const states = [];
+  engine.on("state", event => states.push(event));
+  engine.retryInitialization();
+  assert.equal(players.length, 4);
+  old.options.events.onReady();
+  old.options.events.onStateChange({ data: 1 });
+  assert.equal(engine.isReady(), false);
+  assert.equal(states.length, 0);
+  players[2].options.events.onReady();
+  assert.equal(engine.isReady(), true);
+  engine.retryInitialization();
+  assert.equal(players.length, 4, "ready players must never be destroyed by Retry");
 });
