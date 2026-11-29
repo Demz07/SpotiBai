@@ -482,3 +482,21 @@ test("rapid navigation handles skipped view transitions without leaving animatio
   assert.ok(el("view-library").classList.contains("active"));
   assert.equal(w.document.documentElement.classList.contains("vt-on"), false);
 });
+
+
+test("compact playlist icon actions retain explicit accessible names and selection state", async (t) => {
+  const { w, el, loads } = await setup(t);
+  const names = { "btn-select": "Select songs", "btn-share": "Share playlist", "btn-clear": "Clear queue", "lib-add": "Add songs" };
+  for (const [id, label] of Object.entries(names)) {
+    assert.equal(el(id).getAttribute("aria-label"), label);
+    assert.ok(el(id).getAttribute("title"));
+    assert.ok(el(id).closest(".lib-action-row"));
+    assert.ok(el(id).querySelector('svg[aria-hidden="true"]'));
+  }
+  const before = loads.length;
+  el("btn-select").click();
+  assert.equal(el("btn-select").getAttribute("aria-pressed"), "true");
+  el("lib-selection-cancel").click();
+  assert.equal(el("btn-select").getAttribute("aria-pressed"), "false");
+  assert.equal(loads.length, before);
+});
