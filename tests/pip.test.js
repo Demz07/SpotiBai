@@ -762,3 +762,22 @@ test("manual resize leaves the chosen layout, real controls, clock and stream ow
   assert.equal(metrics().requested, 1);
   assert.equal(metrics().captures, 0, "desktop keeps the original shared DOM, not another player");
 });
+
+test("artwork labels shrink to their own group without breaking words or losing selection", async (t) => {
+  const { w, pip, windows } = setup(t);
+  await pip.open();
+  w.SB.visuals.setLayout("landscape");
+  const group = windows[0].document.querySelector(".mini-art-options");
+  assert.equal(group.getAttribute("aria-label"), "Player artwork style");
+  for (const mode of ["vinyl", "square", "hidden"]) {
+    const button = group.querySelector(`[data-mini-art="${mode}"]`);
+    button.click();
+    assert.equal(w.SB.visuals.getMode(), mode);
+    assert.equal(button.getAttribute("aria-pressed"), "true");
+    assert.equal(group.querySelectorAll('[aria-pressed="true"]').length, 1);
+  }
+  const css = fs.readFileSync(path.join(__dirname, "../css/styles.css"), "utf8");
+  assert.match(css, /\.pip-document \.mini-art-options \{[^}]*container-type: inline-size;[^}]*width: min\(100%, 210px\);/);
+  assert.match(css, /\.pip-document \.mini-art-options button \{[^}]*font-size: clamp\(5px, 8cqi, 12px\);[^}]*white-space: nowrap;[^}]*overflow-wrap: normal;/);
+  assert.doesNotMatch(css, /\.pip-document \.mini-art-options button \{[^}]*overflow-wrap: anywhere;/);
+});
