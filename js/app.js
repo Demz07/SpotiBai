@@ -51,6 +51,9 @@
   let isDraggingSeek = false;
   let toastTimer = null;
   let lastVolume = 80;
+  let searchPlaybackKey = "";
+  let searchShuffleBag = [];
+  let searchPlayHistory = [];
   let pendingPlay = false; // play requested before the YT engine was ready
   let vtToken = 0; // guards View Transition 'vt-on' cleanup across rapid navigations
 
@@ -420,6 +423,11 @@
     $id("search-results-block").hidden = !q;
     if (!q) return;
     const hits = core.filterTrackIndices(state.queue, q);
+    $id("search-playback-note").textContent = isSearchPlayback()
+      ? hits.length
+        ? "Playback is limited to these search matches. Leave Search or clear the query to restore the full queue."
+        : "No matching songs — playback stopped. Clear the query or leave Search to use your queue."
+      : "Leave Search or clear the query to use the full queue.";
     $id("search-results-count").textContent = `${hits.length}/${state.queue.length}`;
     $id("search-no-results").hidden = hits.length > 0;
     const table = $id("search-results");
@@ -568,15 +576,16 @@
     }
 
     now.appendChild(rpRow(state.queue[state.currentIndex], state.currentIndex, true));
-    const rest = [];
-    for (let i = state.currentIndex + 1; i < state.queue.length; i++) rest.push(i);
-    for (let i = 0; i < state.currentIndex; i++) rest.push(i);
+    const indices = getPlaybackIndices();
+    const position = indices.indexOf(state.currentIndex);
+    const rest = position < 0 ? indices : [...indices.slice(position + 1), ...indices.slice(0, position)];
     $id("rp-next-title").hidden = rest.length === 0;
     rest.forEach((idx) => list.appendChild(rpRow(state.queue[idx], idx, false)));
   }
 
   /* Full render — safe to call any time the queue may have changed. */
   function renderAll() {
+    if (syncPlaybackScope()) return;
     renderCounts();
     renderHome();
     renderSearch();
@@ -638,18 +647,90 @@
   /* ============================================================
      TRANSPORT
      ============================================================ */
+  /* Search is a temporary traversal scope, never a replacement queue. */
+  function isSearchPlayback() {
+    return state.view === "search" && !!state.searchQuery.trim();
+  }
+
+  function getPlaybackIndices() {
+    return isSearchPlayback()
+      ? core.filterTrackIndices(state.queue, state.searchQuery.trim())
+      : state.queue.map((_, i) => i);
+  }
+
+  function playbackHistory() {
+    return isSearchPlayback() ? searchPlayHistory : state.playHistory;
+  }
+
+  function playbackBag() {
+    return isSearchPlayback() ? searchShuffleBag : state.shuffleBag;
+  }
+
+  function syncPlaybackScope() {
+    const indices = getPlaybackIndices();
+    const key = isSearchPlayback()
+      ? JSON.stringify([
+          state.searchQuery.trim(),
+          indices.map((i) => state.queue[i].id),
+        ])
+      : "";
+    if (key === searchPlaybackKey) return false;
+    searchPlaybackKey = key;
+    searchShuffleBag = [];
+    searchPlayHistory = [];
+    state.consecutiveErrorCount = 0;
+    if (!isSearchPlayback()) return false;
+    if (
+      indices.includes(state.currentIndex) &&
+      !state.queue[state.currentIndex].failed &&
+      (!SB.engine.isReady() || SB.engine.currentId)
+    )
+      return false;
+    const index = indices.find((i) => !state.queue[i].failed);
+    if (index === undefined) {
+      stopPlayback();
+      return false;
+    }
+    playTrack(index, { autoplay: state.isPlaying, recordHistory: false });
+    return true; // playTrack already rendered the new scope.
+  }
+
+  function predictNextTrackIndex() {
+    const indices = getPlaybackIndices();
+    const position = core.predictNextIndex({
+      ids: indices.map((i) => state.queue[i].id),
+      currentIndex: indices.indexOf(state.currentIndex),
+      shuffle: state.isShuffle,
+      repeat: state.isRepeat,
+      bag: playbackBag(),
+      isPlayable: (i) =>
+        !!state.queue[indices[i]] && !state.queue[indices[i]].failed,
+    });
+    return position < 0 ? -1 : indices[position];
+  }
+
   function playTrack(index, options) {
     options = options || {};
     if (index < 0 || index >= state.queue.length) return;
     const autoplay = options.autoplay !== false;
+    if (isSearchPlayback() && !getPlaybackIndices().includes(index)) {
+      index = getPlaybackIndices().find((i) => !state.queue[i].failed);
+      if (index === undefined) {
+        stopPlayback();
+        renderAll();
+        flash("NO MATCHING PLAYABLE SONGS");
+        return;
+      }
+    }
     const prev = state.queue[state.currentIndex];
     if (
       options.recordHistory !== false &&
       prev &&
       prev.id !== state.queue[index].id
     ) {
-      state.playHistory.push(prev.id);
-      if (state.playHistory.length > 200) state.playHistory.shift();
+      const history = playbackHistory();
+      history.push(prev.id);
+      if (history.length > 200) history.shift();
     }
     state.currentIndex = index;
     const track = state.queue[index];
@@ -682,6 +763,14 @@
       openAddModal();
       return;
     }
+    if (
+      isSearchPlayback() &&
+      !getPlaybackIndices().some((i) => !state.queue[i].failed)
+    ) {
+      stopPlayback();
+      flash("NO MATCHING PLAYABLE SONGS");
+      return;
+    }
     if (!SB.engine.isReady()) {
       // Remember the intent — the engine plays the pre-cued track on ready.
       pendingPlay = true;
@@ -697,31 +786,37 @@
 
   function nextTrack() {
     if (!state.queue.length) return;
-    const isPlayableAt = (i) => state.queue[i] && !state.queue[i].failed;
-    let idx;
-    if (state.isShuffle && state.queue.length > 1) {
-      const cur = state.queue[state.currentIndex]
-        ? state.queue[state.currentIndex].id
-        : null;
+    const indices = getPlaybackIndices();
+    const ids = indices.map((i) => state.queue[i].id);
+    const isPlayableAt = (position) => !state.queue[indices[position]].failed;
+    let idx = -1;
+    if (state.isShuffle && indices.length > 1) {
+      const cur = state.queue[state.currentIndex]?.id || null;
       const pick = core.pickShuffleNext(
-        state.queue.map((t) => t.id),
+        ids,
         cur,
-        state.shuffleBag,
+        playbackBag(),
         Math.random,
-        (id) => state.queue.some((t) => t.id === id && !t.failed),
+        (id) =>
+          indices.some((i) => state.queue[i].id === id && !state.queue[i].failed),
       );
-      state.shuffleBag = pick.bag;
+      if (isSearchPlayback()) searchShuffleBag = pick.bag;
+      else state.shuffleBag = pick.bag;
       idx = pick.id ? state.queue.findIndex((t) => t.id === pick.id) : -1;
-    } else {
-      idx = core.nextPlayableIndex(state.currentIndex, state.queue.length, isPlayableAt);
+    } else if (indices.length) {
+      const next = core.nextPlayableIndex(
+        indices.indexOf(state.currentIndex),
+        indices.length,
+        isPlayableAt,
+      );
+      idx = next < 0 ? -1 : indices[next];
     }
-
     if (idx < 0) {
-      // Every song failed: reset marks so a manual retry is possible.
-      state.queue.forEach((t) => (t.failed = false));
-      renderAll();
+      // Reset only this scope for a future manual retry; never escape to other songs.
+      indices.forEach((i) => (state.queue[i].failed = false));
       stopPlayback();
-      flash("NO PLAYABLE TRACKS");
+      renderAll();
+      flash(indices.length ? "NO PLAYABLE TRACKS" : "NO MATCHING SONGS");
       return;
     }
     playTrack(idx);
@@ -729,27 +824,46 @@
 
   function prevTrack() {
     if (!state.queue.length) return;
-    if (SB.engine.isReady() && SB.engine.getTime() > 4) {
-      SB.engine.seekSeconds(0);
+    const indices = getPlaybackIndices();
+    if (
+      indices.includes(state.currentIndex) &&
+      SB.engine.isReady() &&
+      SB.engine.getTime() > 4
+    ) {
+      seekToSeconds(0);
       return;
     }
     if (state.isShuffle) {
-      while (state.playHistory.length) {
-        const id = state.playHistory.pop();
-        const i = state.queue.findIndex((t) => t.id === id);
-        if (i >= 0 && i !== state.currentIndex) {
+      const history = playbackHistory();
+      while (history.length) {
+        const id = history.pop();
+        const i = indices.find(
+          (i) => state.queue[i].id === id && !state.queue[i].failed,
+        );
+        if (i !== undefined && i !== state.currentIndex) {
           playTrack(i, { recordHistory: false });
           return;
         }
       }
     }
-    playTrack(core.prevIndex(state.currentIndex, state.queue.length), {
-      recordHistory: false,
-    });
+    const position = Math.max(0, indices.indexOf(state.currentIndex));
+    for (let step = 1; step <= indices.length; step++) {
+      const idx = indices[(position - step + indices.length) % indices.length];
+      if (!state.queue[idx].failed) {
+        playTrack(idx, { recordHistory: false });
+        return;
+      }
+    }
+    stopPlayback();
+    flash("NO MATCHING PLAYABLE SONGS");
   }
 
   function handleTrackEnded() {
     if (!SB.engine.isReady() || !state.queue.length) return;
+    if (!getPlaybackIndices().includes(state.currentIndex)) {
+      nextTrack();
+      return;
+    }
     if (state.isRepeat) {
       SB.engine.seekSeconds(0);
       SB.engine.play();
@@ -772,7 +886,8 @@
 
   function toggleShuffle() {
     state.isShuffle = !state.isShuffle;
-    state.shuffleBag = [];
+    if (isSearchPlayback()) searchShuffleBag = [];
+    else state.shuffleBag = [];
     renderNowPlaying();
     flash(state.isShuffle ? "SHUFFLE ON" : "SHUFFLE OFF");
   }
@@ -868,6 +983,9 @@
     opts = opts || {};
     if (!["home", "search", "library"].includes(name)) return;
     state.view = name;
+    syncPlaybackScope();
+    renderSearch();
+    renderRpQueue();
     const apply = () => {
       document.querySelectorAll(".view").forEach((v) => {
         v.classList.toggle("active", v.id === `view-${name}`);
@@ -904,7 +1022,9 @@
     updateHistoryButtons();
 
     if (name === "search") {
-      setTimeout(() => $id("global-search").focus({ preventScroll: true }), 30);
+      setTimeout(() => {
+        if (state.view === "search") $id("global-search").focus({ preventScroll: true });
+      }, 30);
     }
     if (name === "library") scrollCurrentRowIntoView();
     $id("views").scrollTop = name === "library" ? $id("views").scrollTop : 0;
@@ -1230,9 +1350,11 @@
   function onEngineError(payload) {
     const code = payload && payload.code;
     const seq = payload && payload.seq;
+    if (seq !== SB.engine.seq) return;
     const track = state.queue[state.currentIndex];
     if (track && code !== "stall") track.failed = true;
     renderAll();
+    if (seq !== SB.engine.seq) return;
     state.consecutiveErrorCount++;
     flash(
       code === 101 || code === 150
@@ -1242,7 +1364,7 @@
           : "TRACK ERROR > SKIP",
       true,
     );
-    if (state.consecutiveErrorCount < Math.max(1, state.queue.length)) {
+    if (state.consecutiveErrorCount < Math.max(1, getPlaybackIndices().length)) {
       setTimeout(() => {
         if (seq === SB.engine.seq) nextTrack();
       }, 400);
@@ -1272,7 +1394,9 @@
 
   function setSearchQuery(q) {
     state.searchQuery = String(q || "");
+    if (syncPlaybackScope()) return;
     renderSearch();
+    renderRpQueue();
   }
 
   function wire() {
@@ -1294,8 +1418,11 @@
     /* global search */
     const gs = $id("global-search");
     gs.addEventListener("input", () => {
-      if (state.view !== "search") showView("search");
-      setSearchQuery(gs.value);
+      const query = gs.value;
+      if (state.view !== "search") {
+        state.searchQuery = query;
+        showView("search");
+      } else setSearchQuery(query);
     });
     gs.addEventListener("focus", () => {
       if (state.view !== "search") showView("search");
@@ -1455,7 +1582,7 @@
       const current = state.queue[state.currentIndex];
       const wantPlay = pendingPlay;
       pendingPlay = false;
-      if (current) {
+      if (current && getPlaybackIndices().includes(state.currentIndex)) {
         // Pre-cue the current song immediately: metadata + initial buffer
         // load at startup, so the first Play tap starts almost instantly.
         SB.engine.load(current.id, { autoplay: wantPlay });
@@ -1482,17 +1609,7 @@
   }
 
   function primaryPlay() {
-    if (!state.queue.length) {
-      openAddModal();
-      return;
-    }
-    if (!SB.engine.isReady()) {
-      pendingPlay = true;
-      flash("LOADING PLAYER...", true);
-      return;
-    }
-    if (SB.engine.currentId) SB.engine.toggle();
-    else playTrack(state.currentIndex);
+    togglePlay();
   }
 
   /* ============================================================
@@ -1550,6 +1667,8 @@
     state,
     renderAll,
     playTrack,
+    getPlaybackIndices,
+    predictNextTrackIndex,
     removeIndex,
     flash,
     times,

@@ -3695,3 +3695,10 @@ html.vt-on .view.active {
 .lyr-save-status.save-error {
   color: #ffb7a7;
 }
+
+.search-playback-note {
+  color: #9ebca7;
+  font-size: 12px;
+  margin: 0 0 12px;
+  line-height: 1.5;
+}

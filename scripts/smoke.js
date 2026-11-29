@@ -228,10 +228,15 @@ async function main() {
   const hits = doc.querySelectorAll("#search-results .tr");
   check("search finds 1 match", hits.length === 1, `got ${hits.length}`);
   check("search highlights match", !!hits[0] && !!hits[0].querySelector("mark.pl-hit"));
+  check("search playback scope is the matching track", window.SB.engine.currentId === "OPf0YbXqDm0" && window.App.getPlaybackIndices().length === 1);
+  check("search does not replace original queue", window.App.state.queue.length === 4);
+
 
   gs.value = "";
   gs.dispatchEvent(new window.Event("input", { bubbles: true }));
   check("tips back after clearing", !$("search-tips").hidden);
+  check("clearing search restores full playback scope", window.App.getPlaybackIndices().length === 4);
+
 
   doc.querySelector('.nav-item[data-view="library"]').click();
   check("library view active", $("view-library").classList.contains("active"));
@@ -274,6 +279,9 @@ async function main() {
   /* ---- playback ---- */
   console.log("\n[playback]");
   doc.querySelector('.nav-item[data-view="home"]').click();
+  // Earlier filtering deliberately selected Uptown Funk without replacing the queue.
+  // Choose the first track explicitly for the transport/lyrics fixture below.
+  window.App.playTrack(0, { autoplay: false });
   $("ctl-play").click();
   await sleep(30);
   const mock = YT.Player.instances[0];
