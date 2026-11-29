@@ -74,8 +74,14 @@ installs as a PWA.
   bag/history are preserved; search playback is temporary and not saved as a
   replacement queue. YouTube discovery inside **Add songs** remains an explicit
   search-and-enqueue flow, separate from this queue-filter playback mode.
-- **Your Library** — playlist hero header, list / compact / grid views,
-  in-queue search, share & clear
+- **Refined dark UI** — subtle emerald glass surfaces, simple content cards,
+  local SVG icons, compact search guidance, and a two-method Add songs dialog
+  (YouTube discovery or link import). Mobile controls stay touch-friendly and
+  the dialog scrolls with the available viewport, including shorter screens. Reduced-motion/transparency preferences are respected.
+- **Your Library** — compact collage hero, thumbnail / grid views,
+  a dedicated filter/view row, and grouped select / share / clear / add actions.
+  The plain list option is removed; an old saved list preference safely becomes
+  thumbnail view, while saved grid choices remain unchanged.
 - **Now-playing bar** — art, transport, seek, shuffle, repeat, volume,
   queue & lyrics panel toggles
 - **Right panel** — “Now playing” queue and full **synced lyrics** view
@@ -106,8 +112,8 @@ installs as a PWA.
   scrape and the iframe probe (same fallback chain as the original)
 - **Queue** — persisted to `localStorage`, accent-insensitive search with
   highlighting, confirmed per-row removal, duplicate protection
-- **Safe bulk removal** — in Your Library, choose **Select songs**, tick tracks
-  in list/thumbs/grid view, or use **Select shown** for the current library filter.
+- **Safe bulk removal** — in Your Library, choose **Select**, tick tracks
+  in thumbnail/grid view, or use **Select shown** for the current library filter.
   Selections outside that filter remain selected; the total selected count is
   shown. **Remove selected** asks for confirmation; Cancel keeps your selection,
   and Done exits selection mode without removing anything. Clearing the whole

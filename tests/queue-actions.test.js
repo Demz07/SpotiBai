@@ -15,7 +15,7 @@ const tracks = [
 ];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function setup(t) {
+async function setup(t, savedView) {
   const dom = new JSDOM(html, {
     url: "https://spotibai.test/",
     runScripts: "outside-only",
@@ -112,6 +112,7 @@ async function setup(t) {
       refreshTrack: noop,
     },
   };
+  if (savedView !== undefined) w.localStorage.setItem("spotibai:view", savedView);
   vm.runInContext(source, dom.getInternalVMContext());
   await sleep(0); // real DOMContentLoaded boots the app once
   const App = w.App;
@@ -222,7 +223,7 @@ test("a removed/re-added song with the same ID is not deleted by a stale confirm
   assert.equal(App.state.queue.length, 4);
 });
 
-test("bulk selection works across list/thumbs/grid without starting playback or losing selection", async (t) => {
+test("bulk selection works across thumbnail/grid views without starting playback or losing selection", async (t) => {
   const { w, el, loads } = await setup(t);
   const before = loads.length;
   el("btn-select").click();
@@ -230,7 +231,7 @@ test("bulk selection works across list/thumbs/grid without starting playback or 
   checkSong(w, 2).click();
   assert.equal(el("lib-selection-count").textContent, "2 selected");
   assert.equal(el("lib-select-all").indeterminate, true);
-  for (const view of ["thumbs", "grid", "list"]) {
+  for (const view of ["thumbs", "grid", "thumbs"]) {
     w.document.querySelector(`.vs-btn[data-view="${view}"]`).click();
     assert.equal(checkSong(w, 0).checked, true);
     assert.equal(checkSong(w, 1).checked, false);
@@ -433,4 +434,51 @@ test("selection is ID-based across reordering and pruned when selected songs dis
   App.removeIndex(App.state.queue.findIndex((track) => track.id === selectedId));
   assert.equal(el("lib-selection-count").textContent, "0 selected");
   assert.equal(el("lib-remove-selected").disabled, true);
+});
+
+
+test("library removes the plain list view and migrates its saved preference to thumbnails", async (t) => {
+  for (const saved of [undefined, "list", "unknown"]) {
+    const { w, App, el } = await setup(t, saved);
+    assert.equal(w.document.querySelector('.vs-btn[data-view="list"]'), null);
+    assert.equal(w.document.querySelectorAll('.vs-btn').length, 2);
+    assert.equal(App.state.queueView, "thumbs");
+    assert.equal(w.localStorage.getItem("spotibai:view"), "thumbs");
+    assert.ok(el("lib-content").classList.contains("view-thumbs"));
+    assert.equal(w.document.querySelector('.vs-btn[data-view="thumbs"]').getAttribute("aria-pressed"), "true");
+  }
+});
+
+test("grid choice restores and thumbnail/grid switching persists without changing playback", async (t) => {
+  const { w, App, el, loads } = await setup(t, "grid");
+  assert.equal(App.state.queueView, "grid");
+  const before = loads.length;
+  for (const view of ["thumbs", "grid"]) {
+    w.document.querySelector(`.vs-btn[data-view="${view}"]`).click();
+    assert.equal(w.localStorage.getItem("spotibai:view"), view);
+    assert.ok(el("lib-content").classList.contains(`view-${view}`));
+    assert.equal(w.document.querySelectorAll('.vs-btn[aria-pressed="true"]').length, 1);
+  }
+  assert.equal(loads.length, before);
+  assert.equal(App.state.queue.length, 4);
+});
+
+
+test("rapid navigation handles skipped view transitions without leaving animation state behind", async (t) => {
+  const { w, App, el } = await setup(t);
+  w.matchMedia = () => ({ matches: false });
+  w.document.startViewTransition = (apply) => {
+    apply();
+    return {
+      ready: Promise.reject(new Error("Transition was skipped")),
+      finished: Promise.reject(new Error("Transition interrupted")),
+    };
+  };
+  for (const view of ["search", "library", "home", "library"]) {
+    w.document.querySelector(`.nav-item[data-view="${view}"]`).click();
+  }
+  await sleep(0);
+  assert.equal(App.state.view, "library");
+  assert.ok(el("view-library").classList.contains("active"));
+  assert.equal(w.document.documentElement.classList.contains("vt-on"), false);
 });

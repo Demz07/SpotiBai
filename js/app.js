@@ -34,7 +34,7 @@
     consecutiveErrorCount: 0,
     endedHandledSeq: -1,
     view: "home",
-    queueView: "list",
+    queueView: "thumbs",
     libQuery: "",
     searchQuery: "",
     rightTab: "queue",
@@ -44,7 +44,7 @@
   const QUEUE_STORAGE_KEY = "spotibai:queue";
   const LEGACY_QUEUE_KEY = "y2k-mp3:queue";
   const VIEW_STORAGE_KEY = "spotibai:view";
-  const QUEUE_VIEWS = ["list", "thumbs", "grid"];
+  const QUEUE_VIEWS = ["thumbs", "grid"];
 
   let saveQueueTimer = null;
   let rafId = null;
@@ -1109,9 +1109,13 @@
         document.documentElement.classList.add("vt-on");
         apply();
       });
-      transition.finished.finally(() => {
+      // Rapid navigation can skip a transition. Handle both promises so a
+      // cancelled animation never causes an unhandled UI error or stale class.
+      transition.ready?.catch(() => {});
+      const cleanup = () => {
         if (token === vtToken) document.documentElement.classList.remove("vt-on");
-      });
+      };
+      transition.finished.then(cleanup, cleanup);
     } else {
       apply();
     }
