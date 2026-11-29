@@ -322,6 +322,7 @@
           <section class="view" id="view-library" aria-label="Your library">
             <div class="lib-hero">
               <div class="lib-hero-art" aria-hidden="true">
+                <div class="hero-mosaic" id="lib-hero-mosaic"></div>
                 <svg viewBox="0 0 24 24">
                   <path
                     d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"
@@ -1025,11 +1026,12 @@
         <option value="square">Square cover</option>
         <option value="hidden">No cover</option>
       </select>
-      <label for="pip-lyrics">Lyrics display</label>
+      <label for="pip-lyrics">Lyrics visibility</label>
       <select id="pip-lyrics">
         <option value="show">Show lyrics</option>
         <option value="hide">Hide lyrics</option>
       </select>
+      <p class="pip-limits">Desktop floating lyrics follow your saved Lyrics display settings: Scroll / Focus / Karaoke, size, and alignment.</p>
       <p class="pip-limits">
         After opening, you can switch tabs or apps. Keep this tab open: closing
         it ends playback. Your browser or phone may suspend YouTube audio in the

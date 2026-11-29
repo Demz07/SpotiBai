@@ -15,18 +15,28 @@ installs as a PWA.
 - **Left sidebar** — Home / Search / Your Library, your queue, “Add songs”
 - **Home** — greeting hero with a live queue-art collage, queue cards,
   quick-pick table, empty-state CTA. The collage crossfades through the whole
-  queue and pauses when the tab/Home view is hidden or reduced motion is enabled
+  queue. The library’s hero artwork uses the same animated collage, cycling
+  through every library track rather than only the first four. Collages pause
+  outside Home/Library, when the tab is hidden, or when reduced motion is enabled;
+  an empty library keeps its record-icon fallback
 - **Cross-tab floating player (Picture-in-Picture)** — use **Float** on the
   phone bottom bar or the Picture-in-Picture icon on tablet/desktop. Choose
   **Vinyl**, **Square**, or **No cover**, and choose **Show lyrics / Hide lyrics**
-  under **Lyrics display**, then tap **Open floating window**. For lyrics only,
+  under **Lyrics visibility**, then tap **Open floating window**. For lyrics only,
   choose **No cover** with **Show lyrics**.
   Switch tabs/apps, or move the browser-managed window to another monitor.
   Document PiP keeps the interactive controls and clickable synced lyrics;
   its **Show lyrics / Hide lyrics** button changes the display inside the floating
   desktop window, without stopping playback. The preference is saved on this
   device and also used by the launcher and video PiP. Showing lyrics again
-  catches up to the current song/time. Video PiP uses native/system playback
+  catches up to the current song/time. **Desktop floating lyrics also follow the
+  existing saved Lyrics display panel**: Scroll / Focus / Karaoke, S / M / L,
+  and Left / Center. Change those settings in the main lyrics panel; they apply
+  live to the floating window and persist through the same saved settings (no
+  separate PiP style preference). Focus shows the previous/current/next lines;
+  Karaoke uses the shared clock and sync offset for character-progress shading.
+  Untimed/plain lyrics remain readable text rather than simulated karaoke.
+  Video PiP uses native/system playback
   controls instead of clickable HTML controls.
 - **No duplicate desktop overlay** — the old in-tab mini-player toggle is
   removed. The shared player is only shown inside Document PiP; artwork style

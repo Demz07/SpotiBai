@@ -39,10 +39,16 @@
   }
 
   function paintCollage(animate) {
-    const mosaic = el("hero-mosaic");
+    for (const [id, view] of [["hero-mosaic", "home"], ["lib-hero-mosaic", "library"]]) {
+      paintMosaic(el(id), animate && App.state.view === view);
+    }
+  }
+
+  function paintMosaic(mosaic, animate) {
     const n = collageTracks.length;
     const count = n === 1 ? 1 : n === 2 ? 2 : 4;
     mosaic.dataset.count = String(n ? count : 0);
+    mosaic.parentElement.classList.toggle("has-collage", n > 0);
     for (let i = 0; i < (n ? count : 0); i++) {
       let tile = mosaic.children[i];
       if (!tile) {
@@ -67,7 +73,7 @@
       collageTracks.length < 2 ||
       document.hidden ||
       reduced.matches ||
-      App.state.view !== "home"
+      !["home", "library"].includes(App.state.view)
     )
       return;
     collageTimer = setTimeout(() => {
@@ -89,6 +95,7 @@
       collageTracks = tracks;
       collageOffset = 0;
       el("hero-mosaic").replaceChildren();
+      el("lib-hero-mosaic").replaceChildren();
       paintCollage(false);
       scheduleCollage();
     }
@@ -156,7 +163,13 @@
         ? "loading"
         : snapshot.status;
     const container = el("mini-lyrics");
-    const key = `${track ? track.id : ""}|${snapshot.key}|${status}|${snapshot.synced}`;
+    // Use the lyrics service's saved options, not separate PiP preferences.
+    const display = root.PlayerCore.normalizeLyricsOptions(snapshot.options);
+    const focused = status === "ok" && snapshot.synced && display.view !== "scroll";
+    container.dataset.view = focused ? display.view : "scroll";
+    container.dataset.size = display.size;
+    container.dataset.align = display.align;
+    const key = `${track ? track.id : ""}|${snapshot.key}|${status}|${snapshot.synced}|${display.view}|${display.size}|${display.align}`;
     if (key !== lyricKey || snapshot.lines !== lyricLines) {
       lyricKey = key;
       lyricLines = snapshot.lines;
@@ -171,6 +184,7 @@
         snapshot.lines.forEach((line) => {
           const row = document.createElement(snapshot.synced ? "button" : "p");
           row.textContent = line.text || "♪";
+          row.dataset.full = row.textContent;
           if (snapshot.synced) {
             row.type = "button";
             row.title = "Seek to this lyric";
@@ -206,9 +220,32 @@
       activeLine = idx;
       [...container.children].forEach((row, i) => {
         row.classList.toggle("active", i === idx);
+        row.hidden = focused && (i < idx - 1 || i > idx + 1);
+        // Remove the previous line's karaoke spans when the active line moves.
+        row.textContent = row.dataset.full;
+        delete row.dataset.sung;
         if (i === idx) row.setAttribute("aria-current", "true");
         else row.removeAttribute("aria-current");
       });
+    }
+    if (display.view === "karaoke" && idx >= 0) {
+      const row = container.children[idx];
+      const full = row.dataset.full;
+      const { current, duration } = App.times();
+      const progress = root.PlayerCore.lyricLineProgress(
+        snapshot.lines, idx, current + snapshot.lead - snapshot.offset, duration,
+      );
+      const sung = String(Math.round(progress * full.length));
+      if (row.dataset.sung !== sung) {
+        row.dataset.sung = sung;
+        const done = container.ownerDocument.createElement("span");
+        const todo = container.ownerDocument.createElement("span");
+        done.className = "k-done";
+        todo.className = "k-todo";
+        done.textContent = full.slice(0, Number(sung));
+        todo.textContent = full.slice(Number(sung));
+        row.replaceChildren(done, todo);
+      }
     }
     // Let the user browse or focus lyrics without fighting auto-scroll.
     if (
@@ -315,10 +352,13 @@
     );
     document.addEventListener("visibilitychange", scheduleCollage);
     // View changes do not rebuild the queue, but must pause/resume its animation.
-    new MutationObserver(scheduleCollage).observe(el("view-home"), {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
+    const collageObserver = new MutationObserver(scheduleCollage);
+    for (const view of ["view-home", "view-library"]) {
+      collageObserver.observe(el(view), {
+        attributes: true,
+        attributeFilter: ["class"],
+      });
+    }
     if (reduced.addEventListener)
       reduced.addEventListener("change", scheduleCollage);
     setMode(prefs.art);

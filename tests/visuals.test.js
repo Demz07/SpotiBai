@@ -321,3 +321,128 @@ test("hidden lyrics catch up to the latest track and clock when shown without re
   assert.equal(calls.some(([action]) => ["play", "next", "prev", "lyrics"].includes(action)), false);
   assert.equal(visuals.getLyricsVisible(), true);
 });
+
+test("library hero collage rotates through the whole library, follows edits, and restores its empty fallback", async (t) => {
+  const { App, visuals, el, tick, timers } = setup(t);
+  App.state.view = "library";
+  el("view-home").classList.remove("active");
+  el("view-library").classList.add("active");
+  await Promise.resolve();
+  assert.equal(timers.size, 1, "home and library share one animation timer");
+  const mosaic = el("lib-hero-mosaic");
+  const seen = new Set();
+  for (let i = 0; i < tracks.length; i++) {
+    for (const tile of mosaic.children) seen.add(tile.lastChild.dataset.trackId);
+    tick();
+  }
+  assert.deepEqual([...seen].sort(), tracks.map((track) => track.id).sort());
+  assert.equal(mosaic.querySelectorAll(".hero-tile > img:last-child.collage-in").length, 4);
+  assert.equal(mosaic.querySelectorAll("img").length, 8, "bounded outgoing/incoming images");
+  App.state.queue = [tracks[3], tracks[3], tracks[4]];
+  visuals.renderCollage();
+  assert.equal(mosaic.dataset.count, "2");
+  assert.equal(mosaic.children.length, 2);
+  App.state.queue = [tracks[1]];
+  visuals.renderCollage();
+  assert.equal(mosaic.dataset.count, "1");
+  assert.equal(mosaic.children[0].lastChild.dataset.trackId, tracks[1].id);
+  assert.equal(timers.size, 0);
+  App.state.queue = [];
+  visuals.renderCollage();
+  assert.equal(mosaic.children.length, 0);
+  assert.equal(mosaic.parentElement.classList.contains("has-collage"), false);
+});
+
+test("library collage pauses off-route, in background and with reduced motion", async (t) => {
+  const { App, el, w, media, timers } = setup(t);
+  App.state.view = "library";
+  el("view-home").classList.remove("active");
+  el("view-library").classList.add("active");
+  await Promise.resolve();
+  assert.equal(timers.size, 1);
+  media.matches = true;
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  assert.equal(timers.size, 0);
+  media.matches = false;
+  Object.defineProperty(w.document, "hidden", { value: true, configurable: true });
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  assert.equal(timers.size, 0);
+  Object.defineProperty(w.document, "hidden", { value: false, configurable: true });
+  w.document.dispatchEvent(new w.Event("visibilitychange"));
+  assert.equal(timers.size, 1);
+  App.state.view = "search";
+  el("view-library").classList.remove("active");
+  await Promise.resolve();
+  assert.equal(timers.size, 0);
+});
+
+const displayLines = [0, 10, 20, 30, 40].map((time, i) => ({ time, text: `Line number ${i}` }));
+
+test("floating scroll/focus views apply the saved size and alignment without changing playback", (t) => {
+  const { lyrics, visuals, clock, el, calls } = setup(t);
+  clock.current = 22;
+  lyrics({ status: "ok", synced: true, lines: displayLines, lead: 0, offset: 0,
+    options: { view: "scroll", size: "s", align: "center" } });
+  const container = el("mini-lyrics");
+  assert.equal(container.dataset.view, "scroll");
+  assert.equal(container.dataset.size, "s");
+  assert.equal(container.dataset.align, "center");
+  assert.equal([...container.children].filter((row) => !row.hidden).length, 5);
+  lyrics({ options: { view: "focus", size: "l", align: "left" } });
+  assert.equal(container.dataset.view, "focus");
+  assert.equal(container.dataset.size, "l");
+  assert.equal(container.dataset.align, "left");
+  assert.deepEqual([...container.children].filter((row) => !row.hidden).map((row) => row.textContent),
+    ["Line number 1", "Line number 2", "Line number 3"]);
+  assert.equal(container.querySelector(".active").getAttribute("aria-current"), "true");
+  assert.equal(calls.length, 0, "display changes do not fetch lyrics or change playback");
+  clock.current = 42;
+  visuals.updateLyrics();
+  assert.deepEqual([...container.children].filter((row) => !row.hidden).map((row) => row.textContent),
+    ["Line number 3", "Line number 4"]);
+});
+
+test("floating karaoke progresses within the current line using the shared clock, lead and offset", (t) => {
+  const { lyrics, visuals, clock, el, calls } = setup(t);
+  clock.current = 16;
+  lyrics({ status: "ok", synced: true, lines: displayLines, lead: 1, offset: 2,
+    options: { view: "karaoke", size: "m", align: "center" } });
+  const container = el("mini-lyrics");
+  assert.equal(container.dataset.view, "karaoke");
+  let active = container.querySelector(".active");
+  assert.equal(active.textContent, "Line number 1");
+  assert.equal(active.querySelector(".k-done").textContent.length, Math.round(.5 * active.textContent.length));
+  const first = active.querySelector(".k-done").textContent.length;
+  clock.current = 19;
+  visuals.updateLyrics();
+  assert.ok(active.querySelector(".k-done").textContent.length > first);
+  active.click();
+  assert.deepEqual(calls.at(-1), ["seek", 12], "seeking still uses the latest sync offset");
+  clock.current = 23;
+  visuals.updateLyrics();
+  active = container.querySelector(".active");
+  assert.equal(active.textContent, "Line number 2");
+  assert.equal(container.children[1].querySelector(".k-done"), null);
+  lyrics({ options: { view: "scroll", size: "s", align: "left" } });
+  assert.equal(container.querySelector(".k-done"), null);
+  assert.equal([...container.children].filter((row) => !row.hidden).length, 5);
+});
+
+test("focus/karaoke keep plain lyrics and status messages readable and catch up after being hidden", (t) => {
+  const { lyrics, visuals, el, clock } = setup(t);
+  const container = el("mini-lyrics");
+  lyrics({ status: "ok", synced: false, lines: displayLines,
+    options: { view: "karaoke", size: "l", align: "center" } });
+  assert.equal(container.dataset.view, "scroll", "untimed lyrics are never fake karaoke");
+  assert.equal(container.querySelectorAll("p").length, 5);
+  assert.equal(el("mini-lyrics-tag").textContent, "PLAIN");
+  lyrics({ status: "error" });
+  assert.match(container.textContent, /unavailable/);
+  visuals.setLyricsVisible(false);
+  clock.current = 32;
+  lyrics({ status: "ok", synced: true, lead: 0, offset: 0,
+    options: { view: "focus", size: "s", align: "left" } });
+  visuals.setLyricsVisible(true);
+  assert.equal(container.dataset.view, "focus");
+  assert.equal(container.querySelector(".active").textContent, "Line number 3");
+});

@@ -174,6 +174,7 @@ async function main() {
   check("hero visible", !$("hero-card").hidden);
   check("counts show 4 songs", $("hero-sub").textContent === "4 songs");
   check("hero uses queue collage", doc.querySelectorAll("#hero-mosaic .hero-tile").length === 4);
+  check("library hero uses queue collage", doc.querySelectorAll("#lib-hero-mosaic .hero-tile").length === 4);
   check("obsolete desktop toggle removed", !doc.querySelector('.ctl-btn.desktop-only') && !$("ctl-mini"));
   check("shared player hidden outside PiP", $("mini-player").hidden);
   // Adopt the actual player into a second document, exercising the real app
@@ -322,6 +323,18 @@ async function main() {
   $("mini-lyrics").querySelector("button").click();
   check("compact lyric click seeks shared engine", mock.time === 0);
   window.fetch = offlineFetch;
+  // These are the real saved display controls from the main lyrics panel.
+  const displayOption = (key, value) => doc.querySelector(`#lyr-opts-rows button[data-key="${key}"][data-val="${value}"]`).click();
+  displayOption("view", "scroll");
+  displayOption("size", "s");
+  displayOption("align", "center");
+  check("desktop PiP follows saved Scroll / S / Center settings", $("mini-lyrics").dataset.view === "scroll" && $("mini-lyrics").dataset.size === "s" && $("mini-lyrics").dataset.align === "center");
+  displayOption("view", "focus");
+  check("desktop PiP follows live Focus setting", $("mini-lyrics").dataset.view === "focus");
+  mock.time = 75;
+  displayOption("view", "karaoke");
+  check("desktop PiP follows live Karaoke setting with progress", $("mini-lyrics").dataset.view === "karaoke" && !!$("mini-lyrics").querySelector(".active .k-done")?.textContent);
+  displayOption("view", "scroll");
   $("mini-lyrics-toggle").click();
   check("desktop floating lyrics can be hidden", $("mini-lyrics-section").hidden && $("mini-lyrics-toggle").textContent === "Show lyrics");
   check("lyrics toggle does not pause playback", window.App.state.isPlaying);
@@ -411,6 +424,7 @@ async function main() {
   $("btn-clear").click();
   await sleep(20);
   check("queue empty", window.App.state.queue.length === 0);
+  check("library collage clears with queue", $("lib-hero-mosaic").children.length === 0);
   check("collage clears with queue", $("hero-mosaic").children.length === 0);
   check("floating player clears with queue", $("mini-play").disabled && $("mini-title").textContent === "Nothing playing");
   doc.querySelector('.nav-item[data-view="home"]').click();
