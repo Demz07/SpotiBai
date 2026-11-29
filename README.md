@@ -92,6 +92,22 @@ npm start          # serves http://localhost:8000
 or open `index.html` through any static server (required for the YouTube
 player — `file://` won’t do).
 
+## Saved lyric sync
+
+**SYNC → tap the line you hear**, or the **− / +** timing controls, save the
+adjustment immediately for that YouTube video. No separate Save button is
+needed. The lyrics view confirms **Sync saved on this device**, and reopening
+the same app/browser profile restores it automatically, including in PiP.
+Adjustments for different videos are stored separately (the most recent 300).
+
+These settings are local to the site's browser/app storage, not an account:
+other devices, browser profiles or separately stored apps do not automatically
+share them. Clearing site data, private-browsing cleanup, uninstalling the app,
+or browser storage eviction can remove them. If saving is blocked or storage
+is full, the UI warns that the adjustment may only last for this session.
+Only the sync adjustment is saved; fetching lyrics and playing YouTube still
+require the relevant online services.
+
 ## Floating-window compatibility and limits
 
 The launcher detects browser APIs, not screen width or user-agent strings.
