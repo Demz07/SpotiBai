@@ -102,6 +102,7 @@
     };
     el("pip-support").textContent = descriptions[kind];
     el("pip-art").value = SB.visuals.getMode();
+    el("pip-lyrics").value = SB.visuals.getLyricsVisible() ? "show" : "hide";
     el("pip-error").hidden = true;
     el("pip-start").textContent = isOpen()
       ? "Close floating window"
@@ -354,52 +355,54 @@
       duration > 0 ? 560 * Math.min(1, current / duration) : 0,
       4,
     );
-    const snapshot = SB.lyrics.snapshot();
-    const valid = track && snapshot.trackId === track.id;
-    const synced = valid && snapshot.status === "ok" && snapshot.synced;
-    const index = synced
-      ? root.PlayerCore.lyricIndexAt(
-          snapshot.lines,
-          current + snapshot.lead - snapshot.offset,
-        )
-      : 0;
-    if (valid && snapshot.status === "ok") {
-      c.fillStyle = "#91a699";
-      c.font = "14px sans-serif";
-      c.fillText(synced ? "SYNCED LYRICS" : "PLAIN LYRICS · NO TIMESTAMPS", 320, y + 118);
-      const start = Math.max(0, index - 1);
-      for (
-        let i = start;
-        i <
-        Math.min(start + (mode === "hidden" ? 9 : 3), snapshot.lines.length);
-        i++
-      ) {
-        c.fillStyle = i === index ? "#effff3" : "#91a699";
-        c.font = i === index ? "bold 26px sans-serif" : "22px sans-serif";
+    if (SB.visuals.getLyricsVisible()) {
+      const snapshot = SB.lyrics.snapshot();
+      const valid = track && snapshot.trackId === track.id;
+      const synced = valid && snapshot.status === "ok" && snapshot.synced;
+      const index = synced
+        ? root.PlayerCore.lyricIndexAt(
+            snapshot.lines,
+            current + snapshot.lead - snapshot.offset,
+          )
+        : 0;
+      if (valid && snapshot.status === "ok") {
+        c.fillStyle = "#91a699";
+        c.font = "14px sans-serif";
+        c.fillText(synced ? "SYNCED LYRICS" : "PLAIN LYRICS · NO TIMESTAMPS", 320, y + 118);
+        const start = Math.max(0, index - 1);
+        for (
+          let i = start;
+          i <
+          Math.min(start + (mode === "hidden" ? 9 : 3), snapshot.lines.length);
+          i++
+        ) {
+          c.fillStyle = i === index ? "#effff3" : "#91a699";
+          c.font = i === index ? "bold 26px sans-serif" : "22px sans-serif";
+          drawText(
+            snapshot.lines[i].text || "♪",
+            320,
+            y + 143 + (i - start) * 38,
+            575,
+          );
+        }
+      } else {
+        const messages = {
+          error: "Lyrics unavailable — retry in the original tab",
+          notfound: "No lyrics found",
+          instrumental: "Instrumental",
+          waiting: "Waiting for song details…",
+        };
+        c.fillStyle = "#b5cabc";
+        c.font = "21px sans-serif";
         drawText(
-          snapshot.lines[i].text || "♪",
+          !track
+            ? "Add a song to see its lyrics"
+            : (valid && messages[snapshot.status]) || "Finding the words…",
           320,
-          y + 143 + (i - start) * 38,
-          575,
+          y + 155,
+          570,
         );
       }
-    } else {
-      const messages = {
-        error: "Lyrics unavailable — retry in the original tab",
-        notfound: "No lyrics found",
-        instrumental: "Instrumental",
-        waiting: "Waiting for song details…",
-      };
-      c.fillStyle = "#b5cabc";
-      c.font = "21px sans-serif";
-      drawText(
-        !track
-          ? "Add a song to see its lyrics"
-          : (valid && messages[snapshot.status]) || "Finding the words…",
-        320,
-        y + 155,
-        570,
-      );
     }
     c.fillStyle = "#80998a";
     c.font = "16px sans-serif";
@@ -581,6 +584,7 @@
     });
     el("pip-dismiss").onclick = () => hideDialog();
     el("pip-art").onchange = () => SB.visuals.setMode(el("pip-art").value);
+    el("pip-lyrics").onchange = () => SB.visuals.setLyricsVisible(el("pip-lyrics").value === "show");
     el("pip-start").onclick = open;
     root.addEventListener("pagehide", () => {
       close();
@@ -597,5 +601,6 @@
     isDocumentOpen,
     getDocument: () => (isDocumentOpen() ? pipWindow.document : null),
     syncPlayback,
+    refresh: () => { if (videoActive) drawFrame(); },
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

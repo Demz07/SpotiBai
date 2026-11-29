@@ -1023,7 +1023,12 @@
       <select id="pip-art">
         <option value="vinyl">Spinning vinyl</option>
         <option value="square">Square cover</option>
-        <option value="hidden">Lyrics only (hide cover)</option>
+        <option value="hidden">No cover</option>
+      </select>
+      <label for="pip-lyrics">Lyrics display</label>
+      <select id="pip-lyrics">
+        <option value="show">Show lyrics</option>
+        <option value="hide">Hide lyrics</option>
       </select>
       <p class="pip-limits">
         After opening, you can switch tabs or apps. Keep this tab open: closing
@@ -1140,20 +1145,23 @@
             </svg>
           </button>
         </div>
-        <div class="mini-lyrics-head">
-          <span>LYRICS</span
-          ><button id="mini-retry" type="button" hidden>Retry</button
-          ><span id="mini-lyrics-tag"></span>
-        </div>
-        <div
-          class="mini-lyrics"
-          id="mini-lyrics"
-          tabindex="0"
-          role="region"
-          aria-label="Song lyrics"
-        >
-          <p>Play a song to see its lyrics.</p>
-        </div>
+        <button class="mini-lyrics-toggle" id="mini-lyrics-toggle" type="button" aria-expanded="true" aria-controls="mini-lyrics-section">Hide lyrics</button>
+        <section id="mini-lyrics-section" class="mini-lyrics-section" aria-label="Floating player lyrics">
+          <div class="mini-lyrics-head">
+            <span>LYRICS</span
+            ><button id="mini-retry" type="button" hidden>Retry</button
+            ><span id="mini-lyrics-tag"></span>
+          </div>
+          <div
+            class="mini-lyrics"
+            id="mini-lyrics"
+            tabindex="0"
+            role="region"
+            aria-label="Song lyrics"
+          >
+            <p>Play a song to see its lyrics.</p>
+          </div>
+        </section>
       </div>
     </section>
 

@@ -521,3 +521,58 @@ test("stalled thumbnail requests time out, fall back and clean up without retry 
   await pip.close();
   assert.equal(timeouts.size, 0, "closing PiP cancels pending timeout");
 });
+
+test("desktop floating window owns a working lyrics toggle across adoption and reopen", async (t) => {
+  const { w, pip, windows, calls, clock, tick } = setup(t);
+  await pip.open();
+  const doc = windows[0].document;
+  const toggle = doc.getElementById("mini-lyrics-toggle");
+  assert.ok(toggle);
+  assert.equal(w.document.getElementById("mini-lyrics-toggle"), null);
+  assert.equal(toggle.getAttribute("aria-controls"), "mini-lyrics-section");
+  const before = calls.length;
+  toggle.click();
+  assert.equal(doc.getElementById("mini-lyrics-section").hidden, true);
+  assert.equal(toggle.textContent, "Show lyrics");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(w.document.getElementById("pip-lyrics").value, "hide");
+  assert.equal(calls.length, before, "no independent lyric fetch, playback change or new window");
+  clock.current = 25;
+  tick();
+  toggle.click();
+  assert.equal(doc.getElementById("mini-lyrics-section").hidden, false);
+  assert.equal(doc.querySelector("#mini-lyrics .active").textContent, "Next lyric");
+  toggle.click();
+  await pip.close();
+  await pip.open();
+  assert.equal(windows[1].document.getElementById("mini-lyrics-section").hidden, true);
+  assert.equal(windows[1].document.getElementById("mini-lyrics-toggle").textContent, "Show lyrics");
+});
+
+test("launcher lyrics selection updates desktop PiP and native video frames consistently", async (t) => {
+  for (const kind of ["document", "video", "webkit"]) {
+    const { w, pip, el, windows, drawn, calls } = setup(t, { kind });
+    el("bn-pip").click();
+    assert.equal(el("pip-lyrics").value, "show");
+    el("pip-lyrics").value = "hide";
+    el("pip-lyrics").dispatchEvent(new w.Event("change"));
+    await pip.open();
+    if (kind === "document") {
+      assert.equal(windows[0].document.getElementById("mini-lyrics-section").hidden, true);
+    } else {
+      assert.equal(drawn.includes("Current lyric"), false);
+      assert.ok(drawn.includes("Test song"));
+    }
+    const before = calls.length;
+    drawn.length = 0;
+    el("pip-lyrics").value = "show";
+    el("pip-lyrics").dispatchEvent(new w.Event("change"));
+    assert.equal(calls.length, before);
+    if (kind === "document") {
+      assert.equal(windows[0].document.getElementById("mini-lyrics-section").hidden, false);
+    } else assert.ok(drawn.includes("Current lyric"), "refresh does not wait for a timer");
+    await pip.close();
+    el("bn-pip").click();
+    assert.equal(el("pip-lyrics").value, "show");
+  }
+});
