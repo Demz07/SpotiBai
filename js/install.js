@@ -52,8 +52,10 @@
     const button = el("install-app");
     if (!button) return; // Early browser events can arrive before body parsing.
     const done = appWindow() || installed;
+    button.hidden = done;
     button.disabled = busy || done;
-    button.textContent = appWindow() ? "App mode" : installed ? "App installed" : pendingPrompt ? "Install app" : "Install options";
+    button.textContent = pendingPrompt && !done ? "Install app" : "Install options";
+    if (done && el("install-dialog").open) hideHelp();
     button.classList.toggle("install-ready", !!pendingPrompt && !done);
     el("install-status").textContent = statusText();
     el("install-guidance").textContent = guidanceText();
@@ -75,6 +77,7 @@
 
   function showHelp() {
     render();
+    if (appWindow() || installed) return;
     const dialog = el("install-dialog");
     if (dialog.open) return;
     if (typeof dialog.showModal === "function") dialog.showModal();
