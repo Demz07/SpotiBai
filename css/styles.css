@@ -3918,3 +3918,113 @@ html.vt-on .view.active {
 }
 .mini-player[data-layout="landscape"] .mini-lyrics-toggle { margin-top: 0; }
 .mini-player[data-layout="landscape"] #mini-title { font-size: 18px; }
+
+/* The PiP viewport, not the source tab, determines every compact dimension.
+   Keep real controls at usable sizes; at extreme OS sizes the document can
+   scroll rather than clipping buttons or shrinking text to illegibility. */
+.pip-document body #mini-player {
+  --pip-gap: clamp(4px, 1.4vmin, 12px);
+  display: flex !important;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 320px;
+  overflow: visible;
+  box-sizing: border-box;
+}
+.pip-document #mini-player *,
+.pip-document #mini-player *::before,
+.pip-document #mini-player *::after { box-sizing: border-box; }
+.pip-document .mini-header {
+  flex: none;
+  flex-wrap: wrap;
+  padding: var(--pip-gap) var(--pip-gap) 0;
+  gap: 4px;
+}
+.pip-document .mini-drag { min-width: 0; gap: 5px; padding: 2px; }
+.pip-document .mini-drag .mini-brand-logo { width: clamp(16px, 5vmin, 22px); height: auto; }
+.pip-document .mini-drag .mini-brand-name { font-size: clamp(10px, 3vmin, 12px); }
+.pip-document .mini-layout {
+  min-width: 0;
+  width: clamp(74px, 29vw, 108px);
+  min-height: 26px;
+  padding: 3px;
+  font-size: clamp(10px, 2.8vmin, 12px);
+}
+.pip-document .mini-close { flex: 0 0 26px; height: 26px; }
+.pip-document #mini-player .mini-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pip-gap);
+  padding: var(--pip-gap);
+}
+.pip-document .mini-main { flex: none; }
+.pip-document #mini-player .mini-art-wrap {
+  width: min(65%, clamp(44px, 20dvh, 156px));
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto var(--pip-gap);
+}
+.pip-document .mini-eyebrow { font-size: clamp(8px, 2vmin, 10px); margin: 0 0 3px; letter-spacing: 1px; }
+.pip-document #mini-player #mini-title { font-size: clamp(14px, 4.8vmin, 24px); }
+.pip-document #mini-artist { font-size: clamp(10px, 3vmin, 14px); margin-top: 3px; }
+.pip-document .mini-art-options { display: flex; width: fit-content; max-width: 100%; margin: 6px auto 3px; padding: 2px; }
+.pip-document .mini-art-options button { flex: 1; min-width: 0; min-height: 24px; padding: 3px clamp(3px, 1.5vmin, 10px); font-size: clamp(9px, 2.6vmin, 12px); }
+.pip-document #mini-seek { margin: 7px 0; }
+.pip-document .mini-times { font-size: clamp(9px, 2.5vmin, 12px); }
+.pip-document .mini-controls { gap: clamp(6px, 4vmin, 24px); margin: 4px 0; }
+.pip-document .mini-controls button { width: clamp(26px, 8vmin, 36px); height: clamp(26px, 8vmin, 36px); }
+.pip-document .mini-controls .mini-play { width: clamp(30px, 10vmin, 46px); height: clamp(30px, 10vmin, 46px); }
+.pip-document .mini-controls svg { width: 65%; height: 65%; }
+.pip-document #mini-player .mini-lyrics-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.pip-document #mini-player .mini-lyrics-toggle {
+  flex: none;
+  align-self: center;
+  margin: 0 0 4px;
+  padding: 4px 8px;
+  min-height: 24px;
+  font-size: clamp(10px, 2.8vmin, 12px);
+}
+.pip-document .mini-lyrics-section:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.pip-document .mini-lyrics-head { flex: none; flex-wrap: wrap; gap: 3px; padding-top: 5px; letter-spacing: .7px; }
+.pip-document #mini-lyrics-tag { overflow-wrap: anywhere; }
+.pip-document #mini-retry { min-height: 24px; }
+.pip-document #mini-lyrics {
+  flex: 1;
+  min-height: 40px;
+  max-height: none;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+/* Preserve the user's relative S/M/L choice as the viewport shrinks/grows. */
+.pip-document .mini-lyrics[data-size="s"] { --mini-line-size: clamp(10px, 3vmin, 13px); --mini-active-size: clamp(13px, 4vmin, 18px); }
+.pip-document .mini-lyrics[data-size="m"] { --mini-line-size: clamp(12px, 3.6vmin, 16px); --mini-active-size: clamp(16px, 5vmin, 23px); }
+.pip-document .mini-lyrics[data-size="l"] { --mini-line-size: clamp(14px, 4.2vmin, 19px); --mini-active-size: clamp(19px, 6vmin, 28px); }
+.pip-document .mini-lyrics button,
+.pip-document .mini-lyrics p { padding: 3px 2px; }
+.pip-document body #mini-player[data-layout="landscape"] { min-height: 240px; }
+.pip-document #mini-player[data-layout="landscape"] .mini-body {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
+.pip-document #mini-player[data-layout="landscape"] .mini-main { overflow-y: auto; scrollbar-width: none; }
+.pip-document #mini-player[data-layout="landscape"] .mini-art-wrap { width: min(60%, clamp(32px, 22dvh, 156px)); }
+.pip-document #mini-player[data-layout="landscape"] .mini-lyrics-pane { padding-left: var(--pip-gap); }
+/* Very short portrait windows retain lyric room without hiding any controls. */
+@media (max-height: 400px) {
+  .pip-document #mini-player[data-layout="portrait"] .mini-art-wrap { width: min(30%, 40px); }
+  .pip-document .mini-art-options { margin-top: 3px; }
+}
+.pip-document .mini-art-options button { overflow-wrap: anywhere; }
+.pip-document .mini-main::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* Do not let flexbox squeeze transport hit targets in very narrow columns. */
+.pip-document .mini-controls { flex-wrap: wrap; gap: clamp(3px, 1.5vmin, 16px); }
+.pip-document .mini-controls button { flex-shrink: 0; }
