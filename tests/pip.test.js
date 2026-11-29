@@ -576,3 +576,24 @@ test("launcher lyrics selection updates desktop PiP and native video frames cons
     assert.equal(el("pip-lyrics").value, "show");
   }
 });
+
+test("adopted desktop floating lyrics use saved display settings and update while the source tab is hidden", async (t) => {
+  const { w, pip, windows, snapshot, clock, tick } = setup(t);
+  snapshot({ options: { view: "focus", size: "s", align: "center" } });
+  await pip.open();
+  Object.defineProperty(w.document, "hidden", { value: true });
+  const lyrics = windows[0].document.getElementById("mini-lyrics");
+  assert.equal(lyrics.dataset.view, "focus");
+  assert.equal(lyrics.dataset.size, "s");
+  assert.equal(lyrics.dataset.align, "center");
+  snapshot({ options: { view: "karaoke", size: "l", align: "left" } });
+  clock.current = 15;
+  tick();
+  assert.equal(lyrics.dataset.view, "karaoke");
+  assert.equal(lyrics.dataset.size, "l");
+  assert.equal(lyrics.dataset.align, "left");
+  assert.ok(lyrics.querySelector(".active .k-done").textContent.length > 0);
+  await pip.close();
+  await pip.open();
+  assert.equal(windows[1].document.getElementById("mini-lyrics").dataset.view, "karaoke");
+});

@@ -545,6 +545,7 @@
     lyricsActiveIdx = -2;
     lyricsUserScrollUntil = 0;
     updateHighlight();
+    SB.visuals?.updateLyrics?.();
   }
 
   function syncOptsButtons() {
@@ -932,6 +933,7 @@
       lines: lyricsState.lines || [],
       offset: offsetFor(lyricsState.trackId),
       lead: LYRICS_LEAD,
+      options: { ...opts },
     }),
     isTapSync: () => lyricsTapSync,
   };

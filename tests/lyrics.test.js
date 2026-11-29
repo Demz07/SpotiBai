@@ -15,7 +15,7 @@ const song = (extra = {}) => ({
   syncedLyrics: "[00:01.00]Right words\n[00:05.00]Next words",
   ...extra,
 });
-function setup(t, entries, savedOffsets) {
+function setup(t, entries, savedOffsets, savedOptions) {
   const dom = new JSDOM(html, {
     url: "https://spotibai.test/",
     runScripts: "outside-only",
@@ -24,6 +24,8 @@ function setup(t, entries, savedOffsets) {
   const w = dom.window;
   if (savedOffsets !== undefined)
     w.localStorage.setItem("spotibai:lyrics-offsets", savedOffsets);
+  if (savedOptions !== undefined)
+    w.localStorage.setItem("spotibai:lyrics-opts", savedOptions);
   w.matchMedia = () => ({ matches: true });
   w.HTMLElement.prototype.scrollTo = function ({ top }) {
     this.scrollTop = top;
@@ -239,4 +241,25 @@ test("storage failures warn instead of claiming sync was saved, and successful r
   );
   assert.equal(el("lyr-save-status").classList.contains("save-error"), false);
   assert.match(el("lyr-save-status").textContent, /Sync saved/);
+});
+
+
+test("lyrics snapshot shares restored display settings and live changes without exposing mutable options", (t) => {
+  const saved = JSON.stringify({ view: "karaoke", size: "s", align: "center" });
+  const { w, lyrics } = setup(t, [], undefined, saved);
+  assert.equal(lyrics.snapshot().options.view, "karaoke");
+  assert.equal(lyrics.snapshot().options.size, "s");
+  assert.equal(lyrics.snapshot().options.align, "center");
+  const copy = lyrics.snapshot().options;
+  copy.view = "focus";
+  assert.equal(lyrics.snapshot().options.view, "karaoke");
+  let redraws = 0;
+  w.SB.visuals.updateLyrics = () => redraws++;
+  w.document.querySelector('#lyr-opts-rows button[data-key="view"][data-val="focus"]').click();
+  assert.equal(lyrics.snapshot().options.view, "focus");
+  assert.equal(redraws, 1, "an open floating window is notified immediately");
+  const reopened = setup(t, [], undefined, w.localStorage.getItem("spotibai:lyrics-opts"));
+  assert.equal(reopened.lyrics.snapshot().options.view, "focus");
+  assert.equal(reopened.lyrics.snapshot().options.size, "s");
+  assert.equal(reopened.lyrics.snapshot().options.align, "center");
 });
