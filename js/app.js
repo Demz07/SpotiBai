@@ -1652,12 +1652,7 @@
     if (root.innerWidth > 1100) openPanel("queue");
     updateHistoryButtons();
 
-    /* PWA: cache the app shell for instant starts + offline use */
-    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").catch(() => {});
-      });
-    }
+    // PWA registration and install prompts are handled early by js/install.js.
   }
 
   /* ============================================================

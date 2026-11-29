@@ -262,6 +262,12 @@ async function main() {
     doc.querySelector('.nav-item[data-view="home"]').classList.contains("active"),
   );
   check("web app manifest linked", !!doc.querySelector('link[rel="manifest"]'));
+  check("independent install module loaded", !!window.SB.install);
+  $("install-app").click();
+  check("install help opens when browser provides no prompt", $("install-dialog").open);
+  check("no fake installation offered", $("install-confirm").disabled);
+  $("install-dismiss").click();
+  check("install help closes", !$("install-dialog").open);
   const ytApi = [...doc.scripts].find((s) =>
     (s.getAttribute("src") || "").includes("iframe_api"),
   );
