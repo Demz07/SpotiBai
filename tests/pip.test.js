@@ -24,6 +24,16 @@ function setup(
   const timers = new Map();
   const calls = [];
   const drawn = [];
+  const images = [];
+  const drawnImages = [];
+  let frames = 0;
+  w.Image = class {
+    constructor() { images.push(this); }
+    set src(url) { this.url = url; }
+    get src() { return this.url; }
+    load() { this.naturalWidth = 640; this.naturalHeight = 480; this.onload?.(); }
+    fail() { this.onerror?.(); }
+  };
   let timerId = 0;
   const installTimers = (win) => {
     win.setInterval = (fn) => {
@@ -126,6 +136,7 @@ function setup(
           if (key === "measureText")
             return (text) => ({ width: text.length * 8 });
           if (key === "fillText") return (text) => drawn.push(text);
+          if (key === "drawImage") return (...args) => drawnImages.push(args);
           return () => {};
         },
       },
@@ -133,7 +144,10 @@ function setup(
     w.HTMLCanvasElement.prototype.getContext = () => ctx;
     w.HTMLCanvasElement.prototype.captureStream = () => {
       captures++;
-      return { getTracks: () => [{ stop: () => stopped++ }] };
+      return {
+        getTracks: () => [{ stop: () => stopped++ }],
+        getVideoTracks: () => [{ requestFrame: () => frames++ }],
+      };
     };
     Object.defineProperty(w.HTMLMediaElement.prototype, "paused", {
       configurable: true,
@@ -186,6 +200,8 @@ function setup(
     clock,
     calls,
     drawn,
+    images,
+    drawnImages,
     windows,
     timers,
     pip: w.SB.pip,
@@ -193,7 +209,7 @@ function setup(
     snapshot(value) {
       snapshot = { ...snapshot, ...value };
     },
-    metrics: () => ({ requested, stopped, captures, nativeRequests }),
+    metrics: () => ({ requested, stopped, captures, nativeRequests, frames }),
     tick() {
       for (const timer of [...timers.values()]) timer.fn();
     },
@@ -374,4 +390,134 @@ test("WebKit presentation-mode fallback and source-tab shutdown clean up", async
   assert.equal(pip.isOpen(), false);
   assert.equal(metrics().stopped, 1);
   assert.equal(timers.size, 0);
+});
+
+
+test("phone/tablet native PiP draws a CORS-safe thumbnail immediately without waiting for background timers", async (t) => {
+  for (const width of [390, 820]) {
+    const { pip, images, drawnImages, metrics } = setup(t, { kind: "video", width });
+    await pip.open();
+    assert.equal(images[0].crossOrigin, "anonymous");
+    assert.match(images[0].src, /i\.ytimg\.com/);
+    const before = metrics().frames;
+    images[0].load();
+    assert.equal(drawnImages.at(-1)[0], images[0]);
+    assert.ok(metrics().frames > before, "onload explicitly publishes a new stream frame");
+    assert.deepEqual(drawnImages.at(-1).slice(1, 5), [80, 0, 480, 480], "landscape thumbnail cropped square");
+  }
+});
+
+test("CORS-blocked official cover falls back through resizer to video thumbnail", async (t) => {
+  const { w, pip, images, drawnImages } = setup(t, { kind: "video", width: 390 });
+  w.SB.art.officialArtFor = () => "https://cover.example/album.jpg";
+  await pip.open();
+  assert.equal(images[0].src, "https://cover.example/album.jpg");
+  images[0].fail();
+  assert.equal(images[1].crossOrigin, "anonymous");
+  assert.match(images[1].src, /^https:\/\/wsrv\.nl\//);
+  assert.equal(new URL(images[1].src).searchParams.get("url"), images[0].src);
+  images[1].fail();
+  assert.match(images[2].src, /i\.ytimg\.com/);
+  images[2].fail();
+  assert.equal(images[3].crossOrigin, "anonymous");
+  assert.equal(new URL(images[3].src).searchParams.get("url"), images[2].src);
+  images[3].load();
+  assert.equal(drawnImages.at(-1)[0], images[3]);
+});
+
+test("late official artwork refreshes the same track and stale track images cannot replace it", async (t) => {
+  const { w, pip, App, images, drawnImages, tick } = setup(t, { kind: "video", width: 820 });
+  await pip.open();
+  images[0].load();
+  w.SB.art.officialArtFor = () => "https://cover.example/late.jpg";
+  tick();
+  assert.equal(drawnImages.at(-1)[0], images[0], "keep thumbnail while official art loads");
+  const lateLoad = images[1].onload;
+  App.state.queue = [{ id: "OPf0YbXqDm0", title: "Second song", artist: "Other" }];
+  tick();
+  const next = images.at(-1);
+  next.load();
+  const count = drawnImages.length;
+  lateLoad();
+  assert.equal(drawnImages.length, count, "stale onload cannot redraw the old track");
+  assert.equal(drawnImages.at(-1)[0], next);
+});
+
+test("image failure chain is bounded and never uses unsafe no-CORS artwork", async (t) => {
+  const { pip, images, drawnImages, tick, metrics } = setup(t, { kind: "video", width: 390 });
+  await pip.open();
+  images[0].fail();
+  images[1].fail();
+  for (let i = 0; i < 5; i++) tick();
+  assert.equal(images.length, 2);
+  assert.equal(drawnImages.length, 0, "safe placeholder remains when both sources fail");
+  assert.ok(images.every((img) => img.crossOrigin === "anonymous"));
+  assert.equal(pip.isOpen(), true);
+  await pip.close();
+  assert.equal(metrics().stopped, 1);
+});
+
+test("closing/reopening native PiP invalidates pending image callbacks", async (t) => {
+  const { pip, images, drawnImages } = setup(t, { kind: "video", width: 390 });
+  await pip.open();
+  const staleLoad = images[0].onload;
+  const staleError = images[0].onerror;
+  await pip.close();
+  assert.equal(images[0].onload, null);
+  await pip.open();
+  const current = images.at(-1);
+  current.load();
+  const count = drawnImages.length;
+  staleLoad();
+  staleError();
+  assert.equal(drawnImages.length, count);
+  assert.equal(drawnImages.at(-1)[0], current);
+});
+
+test("WebKit tablet PiP also renders loaded thumbnail, and lyrics-only mode hides it", async (t) => {
+  const { w, pip, images, drawnImages, tick } = setup(t, { kind: "webkit", width: 820 });
+  await pip.open();
+  images[0].load();
+  assert.equal(drawnImages.at(-1)[0], images[0]);
+  w.SB.visuals.setMode("square");
+  tick();
+  assert.equal(drawnImages.at(-1).at(-1), 230);
+  const count = drawnImages.length;
+  w.SB.visuals.setMode("hidden");
+  tick();
+  assert.equal(drawnImages.length, count);
+});
+
+test("stalled thumbnail requests time out, fall back and clean up without retry loops", async (t) => {
+  const { w, pip, images, drawnImages, tick } = setup(t, { kind: "video", width: 390 });
+  const timeouts = new Map();
+  const setTimeout = w.setTimeout.bind(w);
+  const clearTimeout = w.clearTimeout.bind(w);
+  let seq = 100000;
+  w.setTimeout = (fn, ms) => {
+    if (ms !== 4000) return setTimeout(fn, ms);
+    timeouts.set(++seq, fn);
+    return seq;
+  };
+  w.clearTimeout = (id) => {
+    if (!timeouts.delete(id)) clearTimeout(id);
+  };
+  await pip.open();
+  const staleLoad = images[0].onload;
+  for (let i = 0; i < 2; i++) {
+    const [id, expire] = [...timeouts][0];
+    timeouts.delete(id);
+    expire();
+  }
+  assert.equal(timeouts.size, 0);
+  assert.equal(images.length, 2);
+  staleLoad();
+  tick();
+  assert.equal(drawnImages.length, 0);
+  assert.equal(images.length, 2);
+  await pip.close();
+  await pip.open();
+  assert.equal(timeouts.size, 1);
+  await pip.close();
+  assert.equal(timeouts.size, 0, "closing PiP cancels pending timeout");
 });

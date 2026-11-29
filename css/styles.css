@@ -3717,6 +3717,7 @@ html.vt-on .view.active {
   font-weight: 700;
   cursor: pointer;
 }
+.install-app-btn[hidden] { display: none; }
 .install-app-btn.install-ready { background: #1ed760; color: #000; border-color: #1ed760; }
 .install-app-btn:disabled { cursor: default; opacity: .7; }
 .install-app-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }

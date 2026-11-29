@@ -20,6 +20,9 @@
   let generation = 0;
   let artwork = null;
   let artworkId = null;
+  let artworkKey = null;
+  let artworkRequest = 0;
+  let cancelArtwork = null;
   let cancelPresentation = null;
 
   function capabilities() {
@@ -187,20 +190,66 @@
     startTimer(win);
   }
 
+  function resetArtwork() {
+    ++artworkRequest; // Invalidate late callbacks, including after close/reopen.
+    if (cancelArtwork) cancelArtwork();
+    cancelArtwork = null;
+    artworkKey = null;
+    artworkId = null;
+    artwork = null;
+  }
+
   function loadArtwork(track) {
     const id = track?.id || null;
-    if (id === artworkId) return;
+    const official = id ? SB.art.officialArtFor(id) : "";
+    const key = JSON.stringify([id, official]);
+    if (key === artworkKey) return;
+    const previousId = artworkId;
+    const previousArt = artwork;
+    resetArtwork();
+    artworkKey = key;
     artworkId = id;
-    artwork = null;
+    // Keep an already-loaded thumbnail while a late official-cover lookup loads.
+    if (id && id === previousId) artwork = previousArt;
     if (!id) return;
-    const img = new root.Image();
-    // Never draw an opaque cross-origin image: that would taint the canvas and
-    // break captureStream. A failed CORS fetch keeps the drawn record placeholder.
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      if (artworkId === id) artwork = img;
-    };
-    img.src = SB.art.officialArtFor(id) || SB.art.youtubeThumb(id, "hqdefault");
+    const request = artworkRequest;
+    const thumb = SB.art.youtubeThumb(id, "hqdefault");
+    // <img> in Document PiP can show opaque images; a captured canvas cannot.
+    // Retry through a CORS-enabled image resizer, then the video's thumbnail.
+    // Never remove crossOrigin to "fix" a failed image: that taints captureStream.
+    const candidates = [...new Set([official, thumb].filter(Boolean))].flatMap(
+      (url) => [url, `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=512&h=512&fit=cover&output=jpg`],
+    );
+    let index = 0;
+    function attempt() {
+      if (request !== artworkRequest || !context || index >= candidates.length) return;
+      const img = new root.Image();
+      let settled = false;
+      let timeout;
+      const cleanup = () => {
+        root.clearTimeout(timeout);
+        img.onload = img.onerror = null;
+      };
+      cancelArtwork = () => { settled = true; cleanup(); };
+      const finish = (ok) => {
+        if (settled || request !== artworkRequest) return;
+        settled = true;
+        cleanup();
+        cancelArtwork = null;
+        if (ok && img.naturalWidth > 0 && img.naturalHeight > 0) {
+          artwork = img;
+          // Do not wait for a source-tab interval (mobile background timers can
+          // be throttled). Publish the loaded thumbnail to the PiP stream now.
+          drawFrame();
+        } else attempt();
+      };
+      img.crossOrigin = "anonymous";
+      img.onload = () => finish(true);
+      img.onerror = () => finish(false);
+      timeout = root.setTimeout(() => finish(false), 4000);
+      img.src = candidates[index++];
+    }
+    attempt();
   }
 
   function drawText(text, x, y, maxWidth) {
@@ -359,6 +408,8 @@
       320,
       619,
     );
+    // Request a fresh captured frame immediately when the browser supports it.
+    stream?.getVideoTracks?.().forEach((track) => track.requestFrame?.());
   }
 
   function releaseVideo() {
@@ -376,8 +427,7 @@
     stream = null;
     canvas = null;
     context = null;
-    artwork = null;
-    artworkId = null;
+    resetArtwork();
     if (App) updateButtons();
   }
 

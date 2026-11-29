@@ -132,6 +132,14 @@ The launcher detects browser APIs, not screen width or user-agent strings.
 - The window can remain visible when switching tabs/apps; **the source tab must
   stay open**. Closing the tab/browser ends it. This is not a native background
   service and cannot force an OS overlay on every phone or tablet.
+- Phone/tablet video PiP loads canvas-safe cover art with bounded retries. If a
+  cover host blocks cross-origin image access, it tries the **wsrv.nl** image
+  resizer and the YouTube video thumbnail (also with a resizer fallback). This
+  sends the public image URL to that service; availability depends on those hosts
+  and the network. If all candidates fail, a music-note placeholder remains.
+  Loaded images redraw immediately without waiting for the background interval;
+  late artwork from another song or a closed window is ignored. **Square** shows
+  a larger thumbnail; **Lyrics only** deliberately hides it.
 - Some mobile browsers (including Safari versions without canvas-based PiP)
   cannot provide this view. Installing the PWA does not grant missing PiP APIs.
 - YouTube remains the only audio source in the original tab. Browser/OS power
@@ -199,6 +207,10 @@ The browser’s own menu may also offer **Install app / Install SpotiBai**.
   guarantee of packaged app installation. Try an up-to-date supported browser's
   app-install flow (for example Chrome/Edge where available). Private/in-app browsers
   and embedded previews may not support installation.
+- When launched in standalone/home-screen mode (including iOS), the install
+  control is hidden rather than displaying an “App mode” badge. It also hides
+  after the browser confirms installation; normal browser tabs still offer
+  installation help when installation cannot be detected.
 - On iPhone/iPad, installation uses the OS/browser’s home-screen web-app flow;
   this site cannot replace that with a native app installer.
 - After deployment, reload the published site with a connection so the updated

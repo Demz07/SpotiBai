@@ -17,7 +17,9 @@ async function setup(t, options = {}) {
   t.after(() => dom.window.close());
   const w = dom.window;
   const calls = [];
-  const media = { matches: !!options.standalone, addEventListener() {} };
+  const listeners = [];
+  const media = { matches: !!options.standalone, addEventListener(event, fn) { listeners.push(fn); } };
+  if (options.iosStandalone) Object.defineProperty(w.navigator, "standalone", { value: true });
   w.matchMedia = () => media;
   if (options.ua) Object.defineProperty(w.navigator, "userAgent", { value: options.ua });
   if (options.worker !== false) Object.defineProperty(w.navigator, "serviceWorker", {
@@ -43,7 +45,7 @@ async function setup(t, options = {}) {
     w.dispatchEvent(event);
     return event;
   };
-  return { w, el, calls, offer };
+  return { w, el, calls, offer, media, listeners };
 }
 
 test("captures early install event, registers worker before UI/player boot, prompts only on click", async (t) => {
@@ -62,7 +64,8 @@ test("captures early install event, registers worker before UI/player boot, prom
   assert.match(el("install-status").textContent, /not confirmed yet/);
   assert.equal(el("install-confirm").disabled, true);
   w.dispatchEvent(new w.Event("appinstalled"));
-  assert.equal(el("install-app").textContent, "App installed");
+  assert.equal(el("install-app").hidden, true);
+  assert.equal(el("install-dialog").open, false);
   assert.equal(el("install-app").disabled, true);
   assert.match(el("install-status").textContent, /confirmed by your browser/);
 });
@@ -138,7 +141,7 @@ test("standalone window is detected without localStorage guesses", async (t) => 
   const { el, offer } = await setup(t, { standalone: true });
   const event = offer();
   await tick();
-  assert.equal(el("install-app").textContent, "App mode");
+  assert.equal(el("install-app").hidden, true);
   assert.equal(el("install-app").disabled, true);
   assert.equal(event.defaultPrevented, false);
 });
@@ -188,4 +191,28 @@ test("manifest, icons, early loading and service-worker shell are project-path s
   const files = JSON.parse(shell.replace(/,\s*]/, "]"));
   assert.ok(files.includes("./js/install.js"));
   for (const file of files) assert.ok(fs.existsSync(path.join(ROOT, file)), file);
+});
+
+
+test("iOS home-screen launch hides the install control and cannot reopen its dialog", async (t) => {
+  const { w, el } = await setup(t, { iosStandalone: true });
+  await tick();
+  assert.equal(el("install-app").hidden, true);
+  assert.doesNotMatch(el("install-app").textContent, /App mode/);
+  w.SB.install.showHelp();
+  assert.equal(el("install-dialog").open, false);
+});
+
+test("display-mode changes hide install UI and close stale installation guidance", async (t) => {
+  const { el, media, listeners } = await setup(t);
+  await tick();
+  el("install-app").click();
+  assert.equal(el("install-dialog").open, true);
+  media.matches = true;
+  listeners.forEach((fn) => fn());
+  assert.equal(el("install-app").hidden, true);
+  assert.equal(el("install-dialog").open, false);
+  media.matches = false;
+  listeners.forEach((fn) => fn());
+  assert.equal(el("install-app").hidden, false, "normal browser tab can still access install help");
 });
