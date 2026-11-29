@@ -6,7 +6,7 @@
    ============================================================ */
 "use strict";
 
-const VERSION = "v1";
+const VERSION = "v2";
 const PREFIX = `spotibai-${VERSION}`;
 const SHELL_CACHE = `${PREFIX}-shell`;
 const MEDIA_CACHE = `${PREFIX}-media`;
