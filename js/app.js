@@ -396,6 +396,8 @@
     $id("shelf-jump").hidden = empty;
     $id("shelf-all").hidden = empty;
 
+    SB.visuals.renderCollage();
+
     const cards = $id("home-cards");
     cards.textContent = "";
     state.queue.slice(0, 6).forEach((track, i) => cards.appendChild(buildCard(track, i)));
@@ -498,6 +500,7 @@
     $id("hero-shuffle").classList.toggle("on", state.isShuffle);
     $id("lib-shuffle").classList.toggle("on", state.isShuffle);
 
+    SB.visuals.renderPlayer();
     document.body.classList.toggle("is-paused", !state.isPlaying);
     document.body.classList.toggle("is-playing", state.isPlaying);
   }
@@ -589,6 +592,7 @@
      PROGRESS / ANIMATION LOOP
      ============================================================ */
   function updateProgressUI() {
+    SB.visuals.updateProgress();
     if (isDraggingSeek) return;
     if (SB.engine.endedFallbackDue()) {
       handleTrackEnded();
@@ -1500,6 +1504,7 @@
 
     SB.importer.init(App);
     SB.lyrics.init(App);
+    SB.visuals.init(App);
     wire();
     setupMediaSessionHandlers();
 
