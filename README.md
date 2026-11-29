@@ -74,12 +74,15 @@ installs as a PWA.
   bag/history are preserved; search playback is temporary and not saved as a
   replacement queue. YouTube discovery inside **Add songs** remains an explicit
   search-and-enqueue flow, separate from this queue-filter playback mode.
-- **Refined dark UI** — subtle emerald glass surfaces, simple content cards,
-  local SVG icons, compact search guidance, and a two-method Add songs dialog
+- **Simple dark UI** — neutral black/charcoal surfaces, white active navigation
+  without glow, flat icon actions, local SVG icons, compact search guidance,
+  and a two-method Add songs dialog
   (YouTube discovery or link import). Mobile controls stay touch-friendly and
   the dialog scrolls with the available viewport, including shorter screens. Reduced-motion/transparency preferences are respected.
-- **Your Library** — compact collage hero, thumbnail / grid views,
-  a dedicated filter/view row, and grouped select / share / clear / add actions.
+- **Your Library** — playlist collage artwork (centered above the title on
+  phones), thumbnail / grid views, a dedicated filter/view row, and compact
+  icon actions for select / share / clear / add beside shuffle and green Play.
+  Every icon action keeps an accessible label and tooltip.
   The plain list option is removed; an old saved list preference safely becomes
   thumbnail view, while saved grid choices remain unchanged.
 - **Now-playing bar** — art, transport, seek, shuffle, repeat, volume,
