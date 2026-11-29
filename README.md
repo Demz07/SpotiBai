@@ -29,6 +29,14 @@ installs as a PWA.
   the window; the choice is saved and shared with the launcher. A small local
   SpotiBai logo and brand name appear in both the desktop window and mobile
   video PiP, without a network-dependent branding image.
+  Desktop opens compactly (280×460 portrait, 500×300 landscape, subject to
+  browser minimums). Resize the window freely: artwork, typography, spacing,
+  transport controls and lyric viewport adapt to the floating window's own
+  width/height, not the source tab. Lyrics use remaining space and keep their
+  saved S/M/L proportions and alignment. At extremely small sizes, scrolling
+  keeps controls reachable rather than hiding them or making text illegible.
+  Native mobile PiP scales the complete rendered frame when resized; websites
+  cannot request the system overlay's pixel size or receive its resize dimensions.
   Switch tabs/apps, or move the browser-managed window to another monitor.
   Document PiP keeps the interactive controls and clickable synced lyrics;
   its **Show lyrics / Hide lyrics** button changes the display inside the floating

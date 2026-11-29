@@ -631,8 +631,8 @@ test("desktop floating document hides scrollbar chrome without disabling scrolli
 test("desktop PiP requests the selected orientation, has small branding and switches layout in its own document", async (t) => {
   const { w, pip, windows, requestedSizes, resized, calls, metrics, el } = setup(t, { prefs: { layout: "landscape" } });
   await pip.open();
-  assert.equal(requestedSizes[0].width, 740);
-  assert.equal(requestedSizes[0].height, 460);
+  assert.equal(requestedSizes[0].width, 500);
+  assert.equal(requestedSizes[0].height, 300);
   const doc = windows[0].document;
   const original = doc.getElementById("mini-player");
   assert.equal(original.dataset.layout, "landscape");
@@ -645,13 +645,13 @@ test("desktop PiP requests the selected orientation, has small branding and swit
   select.dispatchEvent(new windows[0].Event("change"));
   assert.equal(original.dataset.layout, "portrait");
   assert.equal(el("pip-layout").value, "portrait");
-  assert.deepEqual(resized.at(-1), { width: 330, height: 680 });
+  assert.deepEqual(resized.at(-1), { width: 280, height: 460 });
   assert.equal(calls.length, before, "layout does not touch playback or issue duplicate lyrics requests");
   assert.equal(metrics().requested, 1);
   assert.equal(doc.getElementById("mini-player"), original);
   await pip.close();
   await pip.open();
-  assert.equal(requestedSizes[1].width, 330);
+  assert.equal(requestedSizes[1].width, 280);
   assert.equal(windows[1].document.getElementById("mini-layout").value, "portrait");
   assert.equal(JSON.parse(w.localStorage.getItem("spotibai:mini-player")).layout, "portrait");
 });
@@ -708,4 +708,57 @@ test("saved landscape layout applies on initial native PiP open, including hidde
   assert.equal(textPositions.at(-2).text, "Next lyric");
   assert.equal(el("pip-layout").value, "landscape");
   assert.equal(w.SB.visuals.getMode(), "hidden");
+});
+
+test("compact PiP viewport owns responsive styles without constraining the source page", async (t) => {
+  const { w, pip, windows, requestedSizes } = setup(t, { width: 390 });
+  await pip.open();
+  const doc = windows[0].document;
+  assert.ok(doc.documentElement.classList.contains("pip-document"));
+  assert.equal(w.document.documentElement.classList.contains("pip-document"), false);
+  assert.equal(requestedSizes[0].width, 280);
+  assert.equal(requestedSizes[0].height, 460);
+  const injected = [...doc.querySelectorAll("style")].map((style) => style.textContent).join("\n");
+  assert.doesNotMatch(injected, /max-height: (240px|max\(120px)/, "no inline fixed lyric height overrides responsive flex sizing");
+  const css = fs.readFileSync(path.join(__dirname, "../css/styles.css"), "utf8");
+  assert.match(css, /\.pip-document body #mini-player \{[^}]*height: 100dvh;/);
+  assert.match(css, /\.pip-document #mini-player \.mini-art-wrap \{[^}]*clamp\(44px, 20dvh, 156px\)/);
+  assert.match(css, /\.pip-document #mini-player #mini-title \{ font-size: clamp\(/);
+  assert.match(css, /\.pip-document #mini-lyrics \{[^}]*flex: 1;[^}]*max-height: none;/);
+  for (const size of ["s", "m", "l"]) {
+    assert.ok(css.includes(`.pip-document .mini-lyrics[data-size="${size}"] { --mini-line-size: clamp(`));
+  }
+});
+
+test("manual resize leaves the chosen layout, real controls, clock and stream ownership intact", async (t) => {
+  const { w, pip, windows, resized, metrics, clock, calls, tick, snapshot } = setup(t);
+  snapshot({ options: { view: "karaoke", size: "l", align: "left" } });
+  await pip.open();
+  const win = windows[0];
+  const doc = win.document;
+  const player = doc.getElementById("mini-player");
+  const play = doc.getElementById("mini-play");
+  const lyrics = doc.getElementById("mini-lyrics");
+  for (const layout of ["portrait", "landscape"]) {
+    w.SB.visuals.setLayout(layout);
+    const resizeRequests = resized.length;
+    for (const [width, height] of [[240, 360], [420, 260], [800, 600], [200, 240]]) {
+      Object.defineProperty(win, "innerWidth", { configurable: true, value: width });
+      Object.defineProperty(win, "innerHeight", { configurable: true, value: height });
+      win.dispatchEvent(new win.Event("resize"));
+      clock.current = 15;
+      tick();
+      assert.equal(player.dataset.layout, layout);
+      assert.equal(doc.getElementById("mini-play"), play, "no duplicate controls on resize");
+      assert.equal(lyrics.dataset.size, "l");
+      assert.equal(lyrics.dataset.align, "left");
+      assert.equal(lyrics.dataset.view, "karaoke");
+      assert.ok(lyrics.querySelector(".active .k-done"));
+    }
+    assert.equal(resized.length, resizeRequests, "never snaps manual window size back to defaults");
+    play.click();
+    assert.equal(calls.at(-1), "toggle");
+  }
+  assert.equal(metrics().requested, 1);
+  assert.equal(metrics().captures, 0, "desktop keeps the original shared DOM, not another player");
 });

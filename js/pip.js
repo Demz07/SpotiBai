@@ -146,8 +146,8 @@
 
   function documentSize() {
     return SB.visuals.getLayout() === "landscape"
-      ? { width: 740, height: 460 }
-      : { width: 330, height: 680 };
+      ? { width: 500, height: 300 }
+      : { width: 280, height: 460 };
   }
 
   function refreshLayout() {
@@ -172,6 +172,7 @@
     });
     const doc = win.document;
     doc.title = "SpotiBai • Floating player";
+    doc.documentElement.classList.add("pip-document");
     const base = doc.createElement("base");
     base.href = document.baseURI;
     doc.head.appendChild(base);
@@ -193,8 +194,6 @@
         width: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
       #mini-drag { cursor: default !important; pointer-events: none; }
       #mini-popout { display: none; }
-      html body .mini-lyrics { max-height: 240px; }
-      html body #mini-player[data-layout="landscape"] .mini-lyrics { max-height: max(120px, calc(100dvh - 155px)); }
     `;
     doc.head.appendChild(style);
     player = el("mini-player");

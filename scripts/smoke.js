@@ -164,7 +164,17 @@ async function main() {
   let pipWindow;
   const $ = (id) => doc.getElementById(id) || (pipWindow && !pipWindow.closed ? pipWindow.document.getElementById(id) : null);
 
-  await sleep(250); // let scripts boot
+  // Boot is tied to DOMContentLoaded (which also waits for styles/scripts).
+  // A fixed delay can inspect the page before handlers/data are initialized.
+  if (doc.readyState === "loading") {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Page boot timed out")), 10000);
+      doc.addEventListener("DOMContentLoaded", () => {
+        clearTimeout(timeout);
+        resolve();
+      }, { once: true });
+    });
+  }
 
   console.log("\n[boot]");
   check("App booted", !!window.App);
