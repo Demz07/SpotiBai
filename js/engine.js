@@ -50,7 +50,6 @@
     ytPlayer = new root.YT.Player("yt-player", {
       height: "100%",
       width: "100%",
-      videoId: undefined,
       playerVars: {
         autoplay: 0,
         controls: 0,
@@ -183,10 +182,16 @@
     lastGoodTime = 0;
     stallStep = 0;
     endedHandledSeq = loadSeq;
-    currentId = videoId || null;
-    currentAutoplay = autoplay;
+    // Validate at the API boundary as well as at import time. Passing a URL,
+    // playlist ID or malformed value makes the widget API throw synchronously.
+    currentId = root.PlayerCore.isVideoId(videoId) ? videoId : null;
+    currentAutoplay = autoplay && currentId !== null;
     clearStallWatchdog();
-    if (!ytReady || !currentId) return loadSeq;
+    if (!currentId) {
+      emit("error", { code: 2, seq: loadSeq });
+      return loadSeq;
+    }
+    if (!ytReady) return loadSeq;
     if (autoplay) {
       ytPlayer.loadVideoById(videoId);
       ytPlayer.playVideo();
