@@ -124,6 +124,9 @@ async function setup(t) {
     el("global-search").value = text;
     el("global-search").dispatchEvent(new w.Event("input", { bubbles: true }));
   }
+  function choose(index = 0) {
+    el("search-results").querySelector(`.tr[data-idx="${index}"]`).click();
+  }
   function leave(view = "home") {
     w.document.querySelector(`.nav-item[data-view="${view}"]`).click();
   }
@@ -142,212 +145,163 @@ async function setup(t) {
     media,
     el,
     query,
+    choose,
     leave,
     current,
     ended,
   };
 }
 
-test("search traversal uses matching original indices without replacing or persisting a filtered queue", async (t) => {
-  const { w, App, query, current, engine, ended } = await setup(t);
+test("typing, editing, no matches, Enter and clearing never interrupt a nonmatching playing song", async t => {
+  const { w, App, query, current, engine, loads, el, leave } = await setup(t);
+  App.playTrack(1);
+  engine.time = 37;
+  const seq = engine.seq, count = loads.length;
+  for (const value of ["G", "Group", "First Match", "no such song", ""]) {
+    query(value);
+    el("global-search").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    App.renderAll();
+    assert.equal(current(), 1);
+    assert.equal(engine.seq, seq);
+    assert.equal(engine.time, 37);
+    assert.equal(loads.length, count);
+    assert.equal(App.state.isPlaying, true);
+    assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 1, 2, 3]);
+  }
+  leave();
+  el("nav-back").click();
+  assert.equal(engine.seq, seq);
+});
+
+test("paused searches leave the chosen song, clock and paused state unchanged", async t => {
+  const { App, query, engine, current } = await setup(t);
+  App.playTrack(1); engine.pause(); engine.time = 42;
+  const seq = engine.seq;
+  for (const value of ["Group", "Last Song", "missing"]) {
+    query(value);
+    assert.equal(current(), 1);
+    assert.equal(engine.seq, seq);
+    assert.equal(engine.time, 42);
+    assert.equal(App.state.isPlaying, false);
+  }
+});
+
+test("only an explicitly chosen search result captures matching traversal without replacing the queue", async t => {
+  const { w, App, query, choose, current, engine, ended } = await setup(t);
   const queue = App.state.queue;
   App.playTrack(1);
   query("Group");
-  assert.equal(
-    current(),
-    0,
-    "a nonmatching playing song switches into the results",
-  );
+  assert.equal(current(), 1);
+  choose(2);
+  assert.equal(current(), 2, "user can choose a result other than the first");
   assert.equal(App.state.isPlaying, true);
   assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 2]);
-  App.nextTrack();
-  assert.equal(current(), 2);
-  ended();
-  assert.equal(current(), 0, "auto-advance wraps within matches");
-  App.prevTrack();
-  assert.equal(current(), 2);
-  engine.time = 20;
-  App.prevTrack();
-  assert.equal(current(), 2);
-  assert.equal(
-    engine.time,
-    0,
-    "previous restarts the current matching song after four seconds",
-  );
+  ended(); assert.equal(current(), 0);
+  App.prevTrack(); assert.equal(current(), 2);
+  engine.time = 20; App.prevTrack();
+  assert.equal(current(), 2); assert.equal(engine.time, 0);
   assert.equal(App.state.queue, queue);
-  assert.deepEqual(
-    App.state.queue.map((track) => track.id),
-    tracks.map((track) => track.id),
-  );
+  assert.deepEqual(App.state.queue.map(t => t.id), tracks.map(t => t.id));
   w.dispatchEvent(new w.Event("pagehide"));
-  assert.equal(
-    JSON.parse(w.localStorage.getItem("spotibai:queue")).tracks.length,
-    4,
-  );
+  assert.equal(JSON.parse(w.localStorage.getItem("spotibai:queue")).tracks.length, 4);
 });
 
-test("leaving Search or clearing its query immediately restores full queue traversal", async (t) => {
-  const { App, query, leave, current, engine } = await setup(t);
-  App.playTrack(0);
-  query("Group");
-  App.nextTrack();
-  assert.equal(current(), 2);
-  const seq = engine.seq;
-  leave("library");
-  assert.equal(engine.seq, seq, "exiting does not restart the current song");
-  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 1, 2, 3]);
-  App.nextTrack();
-  assert.equal(current(), 3);
-  query("Group");
-  assert.equal(current(), 0);
-  query("");
-  App.nextTrack();
-  assert.equal(current(), 1);
-});
-
-test("a query edit keeps a still-matching song at its current time; paused filtering never autoplays", async (t) => {
-  const { App, query, current, engine } = await setup(t);
-  App.playTrack(0);
-  query("Group");
-  engine.time = 25;
-  const seq = engine.seq;
-  query("Match");
-  assert.equal(engine.seq, seq);
-  assert.equal(engine.time, 25);
-  engine.pause();
+test("further searches keep selected playback scope until another result is chosen or search is cleared", async t => {
+  const { App, query, choose, current, engine, el, leave } = await setup(t);
+  query("Group"); choose(2);
+  engine.time = 25; const seq = engine.seq;
   query("Last Song");
-  assert.equal(current(), 3);
-  assert.equal(App.state.isPlaying, false);
-});
-
-test("empty results stop playback and cannot fall through through play/next/previous/repeat", async (t) => {
-  const { App, query, current, engine, ended, el, leave } = await setup(t);
-  App.playTrack(0);
+  assert.equal(current(), 2); assert.equal(engine.seq, seq); assert.equal(engine.time, 25);
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 2]);
   query("no such song");
-  assert.equal(engine.currentId, null);
-  assert.equal(App.state.isPlaying, false);
-  const seq = engine.seq;
-  App.togglePlay();
-  App.nextTrack();
-  App.prevTrack();
-  App.state.isRepeat = true;
-  ended();
-  assert.equal(engine.currentId, null);
-  assert.equal(current(), 0);
-  assert.match(el("search-playback-note").textContent, /No matching songs/);
-  assert.equal(el("rp-list").children.length, 0);
-  assert.ok(engine.seq >= seq);
-  leave();
-  App.togglePlay();
-  assert.equal(engine.currentId, tracks[0].id);
+  assert.match(el("search-playback-note").textContent, /continues unchanged/);
+  App.nextTrack(); assert.equal(current(), 0);
+  query("Last Song"); choose(3);
+  assert.equal(current(), 3);
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [3]);
+  query("");
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 1, 2, 3]);
+  const after = engine.seq; leave();
+  assert.equal(engine.seq, after);
 });
 
-test("shuffle and shuffle-history previous cannot select unrelated songs; original bags/history survive", async (t) => {
-  const { App, query, current, leave } = await setup(t);
+test("browsing a search without selection keeps normal automatic queue progression", async t => {
+  const { App, query, current, ended } = await setup(t);
+  App.playTrack(1);
+  query("First Match"); ended();
+  assert.equal(current(), 2, "does not jump to the first search result");
+  query("nothing matches"); ended();
+  assert.equal(current(), 3);
+});
+
+test("search result Play button and keyboard activation are explicit choices; Enter in input only focuses", async t => {
+  const { w, App, query, current, engine, el } = await setup(t);
+  App.playTrack(1); query("Group");
+  const seq = engine.seq;
+  el("global-search").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  assert.equal(engine.seq, seq);
+  assert.equal(w.document.activeElement, el("search-results").querySelector('.tr'));
+  el("search-results").querySelector('.tr[data-idx="2"] .row-play').click();
+  assert.equal(current(), 2); assert.equal(App.state.isPlaying, true);
+  el("search-results").querySelector('.tr[data-idx="0"]').dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  assert.equal(current(), 0);
+});
+
+test("selected search shuffle/history remain separate from the main queue", async t => {
+  const { App, query, choose, current, leave } = await setup(t);
   App.state.isShuffle = true;
   App.state.shuffleBag = [tracks[3].id, tracks[1].id];
   App.state.playHistory = [tracks[1].id];
-  App.playTrack(0, { recordHistory: false });
-  query("Group");
+  query("Group"); choose(0);
   for (let i = 0; i < 8; i++) {
-    App.nextTrack();
-    assert.ok([0, 2].includes(current()));
-    App.prevTrack();
-    assert.ok([0, 2].includes(current()));
+    App.nextTrack(); assert.ok([0, 2].includes(current()));
+    App.prevTrack(); assert.ok([0, 2].includes(current()));
   }
-  assert.deepEqual(Array.from(App.state.shuffleBag), [
-    tracks[3].id,
-    tracks[1].id,
-  ]);
+  assert.deepEqual(Array.from(App.state.shuffleBag), [tracks[3].id, tracks[1].id]);
   assert.deepEqual(Array.from(App.state.playHistory), [tracks[1].id]);
-  leave();
-  App.nextTrack();
-  assert.equal(current(), 3, "normal shuffle resumes its original pending bag");
+  leave(); App.nextTrack(); assert.equal(current(), 3);
 });
 
-test("repeat-one, media-session controls and explicit out-of-scope requests stay in search matches", async (t) => {
-  const { App, query, current, media, ended, engine } = await setup(t);
-  App.playTrack(0);
-  query("Group");
-  App.state.isRepeat = true;
-  engine.time = 175;
-  ended();
-  assert.equal(current(), 0);
-  assert.equal(engine.time, 0);
-  media.nexttrack();
-  assert.equal(current(), 2);
-  media.previoustrack();
-  assert.equal(current(), 0);
-  App.playTrack(3);
-  assert.equal(
-    current(),
-    0,
-    "import/other controls cannot bypass a nonempty active filter",
-  );
-});
-
-test("single-result search, failed results and removals never escape to unrelated tracks", async (t) => {
-  const { App, query, current, engine } = await setup(t);
-  App.playTrack(0);
-  query("First Match");
-  App.nextTrack();
-  assert.equal(current(), 0);
-  App.state.queue[0].failed = true;
-  App.nextTrack();
-  assert.equal(engine.currentId, null);
-  assert.equal(App.state.queue[1].failed, undefined);
-  App.playTrack(0);
-  App.removeIndex(0);
-  assert.equal(engine.currentId, null);
-  assert.deepEqual(
-    App.state.queue.map((track) => track.id),
-    tracks.slice(1).map((track) => track.id),
-  );
-});
-
-test("queue edits/metadata changes recompute matches and lyric prefetch predicts within the scope", async (t) => {
-  const { App, query, current } = await setup(t);
-  App.playTrack(0);
-  query("Group");
-  assert.equal(App.predictNextTrackIndex(), 2);
-  App.state.queue[0].artist = "Different";
-  App.renderAll();
-  assert.equal(current(), 2);
-  assert.equal(App.predictNextTrackIndex(), 2);
-  App.state.queue[1].artist = "Group";
-  App.renderAll();
-  assert.deepEqual(Array.from(App.getPlaybackIndices()), [1, 2]);
-  App.nextTrack();
-  assert.equal(current(), 1);
-});
-
-test("error-skip stays inside results and stale errors do not mark the current song", async (t) => {
-  const { App, query, handlers, engine, current } = await setup(t);
-  App.playTrack(0);
-  query("Group");
+test("repeat, media controls and failures respect explicitly selected search matches", async t => {
+  const { App, query, choose, media, ended, engine, current, handlers } = await setup(t);
+  query("Group"); choose(0);
+  App.state.isRepeat = true; engine.time = 175; ended();
+  assert.equal(current(), 0); assert.equal(engine.time, 0);
+  media.nexttrack(); assert.equal(current(), 2);
+  media.previoustrack(); assert.equal(current(), 0);
+  App.state.isRepeat = false;
   handlers.error({ code: 100, seq: engine.seq - 1 });
   assert.equal(App.state.queue[0].failed, undefined);
   handlers.error({ code: 100, seq: engine.seq });
-  await sleep(430);
-  assert.equal(current(), 2);
+  await sleep(430); assert.equal(current(), 2);
   handlers.error({ code: 100, seq: engine.seq });
-  await sleep(430);
-  assert.equal(engine.currentId, null);
-  assert.equal(App.state.isPlaying, false);
+  await sleep(430); assert.equal(engine.currentId, null);
 });
 
-test("back/forward and delayed Search focus cannot reactivate a filter after leaving", async (t) => {
-  const { App, query, leave, el } = await setup(t);
-  query("Group");
-  leave();
-  await sleep(50);
+test("metadata changes never interrupt a selected song; next-track prediction uses the chosen scope", async t => {
+  const { App, query, choose, current, engine } = await setup(t);
+  query("Group"); choose(0);
+  assert.equal(App.predictNextTrackIndex(), 2);
+  const seq = engine.seq;
+  App.state.queue[0].artist = "Different"; App.renderAll();
+  assert.equal(current(), 0); assert.equal(engine.seq, seq);
+  assert.equal(App.predictNextTrackIndex(), 2);
+  App.state.queue[1].artist = "Group"; App.renderAll();
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [1, 2]);
+  App.nextTrack(); assert.equal(current(), 1);
+});
+
+test("back/forward and delayed focus never activate playback from a remembered query", async t => {
+  const { App, query, leave, el, engine } = await setup(t);
+  App.playTrack(1); const seq = engine.seq;
+  query("Group"); leave(); await sleep(50);
   assert.equal(App.state.view, "home");
   el("nav-back").click();
   assert.equal(App.state.view, "search");
-  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 2]);
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 1, 2, 3]);
+  assert.equal(engine.seq, seq);
   el("nav-fwd").click();
   assert.equal(App.state.view, "home");
-  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 1, 2, 3]);
 });
 
 test("blocked background start preserves selection and queue; Resume is a real play request without a skip", async (t) => {
@@ -391,10 +345,9 @@ test("autoplay policy blocking is not a track error; stale blocked/ended events 
 });
 
 test("hidden-page ended events still traverse Search matches and repeat without a visual frame", async (t) => {
-  const { w, App, query, engine, handlers, current, el } = await setup(t);
+  const { w, App, query, choose, engine, handlers, current, el } = await setup(t);
   Object.defineProperty(w.document, "hidden", { value: true });
-  App.playTrack(0);
-  query("match");
+  query("match"); choose(0);
   handlers.ended({ seq: engine.seq });
   assert.equal(current(), 2);
   el("ctl-repeat").click();
@@ -404,4 +357,26 @@ test("hidden-page ended events still traverse Search matches and repeat without 
   assert.equal(current(), 2);
   assert.equal(engine.time, 0);
   assert.equal(engine.seq, seq);
+});
+
+
+test("removing the only explicitly selected match cannot escape into unrelated songs", async t => {
+  const { App, query, choose, engine } = await setup(t);
+  query("First Match"); choose(0);
+  App.removeIndex(0);
+  assert.equal(engine.currentId, null);
+  assert.equal(App.state.isPlaying, false);
+  assert.deepEqual(App.state.queue.map(track => track.id), tracks.slice(1).map(track => track.id));
+});
+
+test("choosing the current search match updates the scope without reloading or seeking it", async t => {
+  const { App, query, choose, engine, el } = await setup(t);
+  App.playTrack(0); engine.pause(); engine.time = 33;
+  query("Group"); const seq = engine.seq;
+  choose(0);
+  assert.equal(engine.seq, seq);
+  assert.equal(engine.time, 33);
+  assert.equal(App.state.isPlaying, true);
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0, 2]);
+  assert.match(el("search-playback-note").textContent, /selected search matches/);
 });

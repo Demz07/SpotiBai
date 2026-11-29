@@ -64,16 +64,17 @@ installs as a PWA.
   Piped/Invidious fallbacks); queries are sent to those services. If they are
   blocked, rate-limited or offline, the UI offers retry/direct YouTube search
   and link import instead of inventing results. No API key is embedded.
-- **Search** — instant queue filtering with highlighted matches. While the
-  Search view has a nonempty query, next/previous, auto-advance, shuffle, repeat
-  and media/PiP controls use **only the matches**. Enter plays the first result.
-  A playing nonmatch switches to the first playable match; paused playback
-  remains paused. No matches stops playback rather than playing unrelated songs.
-  Leaving Search or clearing the query restores the full queue without
-  restarting the current song. The original queue/order and its normal shuffle
-  bag/history are preserved; search playback is temporary and not saved as a
-  replacement queue. YouTube discovery inside **Add songs** remains an explicit
-  search-and-enqueue flow, separate from this queue-filter playback mode.
+- **Search** — instant queue filtering with highlighted matches. Typing, editing,
+  no-result queries and pressing Enter in the search field never load, pause,
+  seek or replace the current song or its queue/playlist traversal. Enter only
+  focuses the results; click/tap a result or use its Play button/keyboard action
+  to choose what plays. Selecting a result captures that query as a temporary
+  next/previous/shuffle scope. Further typing only changes displayed results,
+  not the selected playback scope. Leaving Search or clearing the query restores
+  the underlying queue without restarting the current song. Browsing Search
+  does not exit a saved playlist; choosing a result does. The original queue,
+  order and normal shuffle/history are preserved. YouTube discovery in **Add
+  songs** remains a separate explicit search-and-enqueue flow.
 - **Simple dark UI** — neutral black/charcoal surfaces, white active navigation
   without glow, flat icon actions, local SVG icons, compact search guidance,
   and a two-method Add songs dialog
