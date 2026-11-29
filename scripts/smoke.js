@@ -262,9 +262,11 @@ async function main() {
   doc.querySelector('.nav-item[data-view="library"]').click();
   check("library view active", $("view-library").classList.contains("active"));
   check("library rows = 4", doc.querySelectorAll("#lib-content .tr").length === 4);
+  check("plain list option removed", !doc.querySelector('.vs-btn[data-view="list"]') && doc.querySelectorAll('.vs-btn').length === 2);
+  check("library filters and quick actions grouped", !!doc.querySelector('.lib-filter-row #lib-search') && !!doc.querySelector('.lib-action-row #btn-share'));
   doc.querySelector('.vs-btn[data-view="grid"]').click();
   check("grid view class", $("lib-content").classList.contains("view-grid"));
-  doc.querySelector('.vs-btn[data-view="list"]').click();
+  doc.querySelector('.vs-btn[data-view="thumbs"]').click();
 
   doc.querySelector('.nav-item[data-view="home"]').click();
   check("back home", $("view-home").classList.contains("active"));
