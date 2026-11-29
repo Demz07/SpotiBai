@@ -284,3 +284,61 @@ test("a late old ENDED event cannot skip a newly playing video", () => {
   assert.equal(engine.currentId, "UqyT8IEBkvY");
   engine.stop();
 });
+
+test("hidden handoff reconciles a missed PLAYING event so a later missed ENDED can advance once", () => {
+  const { engine, document, advance, state, poll } = setup();
+  const starts = [], completions = [];
+  engine.on("state", event => { if (event.state === "playing") starts.push(event); });
+  engine.on("ended", event => completions.push(event.seq));
+  engine.load(ID);
+  document.hidden = true;
+  state(1, false);
+  poll();
+  assert.equal(starts.length, 0, "allow the iframe handoff to settle first");
+  advance(1500); poll(); poll();
+  assert.equal(starts.length, 1);
+  advance();
+  state(0, false);
+  poll();
+  assert.deepEqual(completions, [engine.seq]);
+  state(0);
+  assert.equal(completions.length, 1);
+});
+
+test("a hidden next video cued after autoplay load gets only one early handoff retry", () => {
+  const { engine, players, state, document, advance, poll } = setup();
+  engine.load(ID);
+  document.hidden = true;
+  const initial = players[0].calls.filter(c => c[0] === "play").length;
+  state(5);
+  assert.equal(players[0].calls.filter(c => c[0] === "play").length, initial + 1);
+  state(5); advance(); poll(); poll();
+  assert.equal(players[0].calls.filter(c => c[0] === "play").length, initial + 1);
+});
+
+test("a missed CUED callback can be retried from the monitor without animation frames", () => {
+  const { engine, players, state, advance, poll } = setup();
+  engine.load(ID);
+  const initial = players[0].calls.length;
+  state(5, false);
+  poll();
+  assert.equal(players[0].calls.length, initial, "do not retry before the handoff grace period");
+  advance(1500); poll();
+  assert.deepEqual(players[0].calls.at(-1), ["play"]);
+  const retried = players[0].calls.length;
+  poll(); poll();
+  assert.equal(players[0].calls.length, retried);
+});
+
+test("handoff retries never override cue-only loads, explicit pause, autoplay rejection or stale video ids", () => {
+  for (const mode of ["cue", "pause", "blocked", "stale"]) {
+    const { engine, players, state, advance, poll, docEvents } = setup();
+    engine.load(ID, { autoplay: mode !== "cue" });
+    if (mode === "pause") engine.pause();
+    if (mode === "blocked") players[0].options.events.onAutoplayBlocked();
+    if (mode === "stale") players[0].id = "OPf0YbXqDm0";
+    const before = players[0].calls.length;
+    state(5); advance(); poll(); docEvents.visibilitychange();
+    assert.equal(players[0].calls.length, before, mode);
+  }
+});

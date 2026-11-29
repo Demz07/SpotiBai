@@ -209,6 +209,12 @@ require the relevant online services.
   frames, which stop when mobile apps/tabs are backgrounded. Completion requires
   the current video to have actually played and to report ENDED; elapsed wall
   time or simply reaching the duration never skips a song.
+- The monitor also recovers a missed **PLAYING** notification after a short
+  handoff settling period, so the completion guard does not get stuck waiting
+  for an event that was never delivered. An autoplay-requested video observed
+  as cued/unstarted receives one early start retry per load. Cue-only loads,
+  stale video ids, explicit pauses and reported autoplay blocks do not trigger
+  this retry. This only helps while the browser still lets the page execute.
 - Visibility, page-show and lifecycle-resume events also reconcile missed
   completions when execution resumes. This can recover queue progression **on
   return**, not while an OS-frozen page cannot run JavaScript.
