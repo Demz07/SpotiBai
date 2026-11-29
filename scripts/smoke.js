@@ -427,8 +427,30 @@ async function main() {
   const lastRow = doc.querySelectorAll("#lib-content .tr");
   const target = lastRow[lastRow.length - 1];
   target.querySelector(".actions .icon-btn").click();
+  check("remove asks for confirmation", $("remove-dialog").open && window.App.state.queue.length === 5);
+  $("remove-confirm").click();
   await sleep(20);
   check("row removed", window.App.state.queue.length === 4, `got ${window.App.state.queue.length}`);
+
+  let sharedPlaylist;
+  const nativeShare = window.navigator.share;
+  window.navigator.share = async (data) => { sharedPlaylist = data; };
+  $("btn-share").click();
+  check("share playlist calls native share from click", !!sharedPlaylist && window.PlayerCore.parseShareLink(sharedPlaylist.url).length === 4);
+  await sleep(0);
+  if (nativeShare) window.navigator.share = nativeShare;
+  else delete window.navigator.share;
+  $("btn-select").click();
+  const playingId = window.SB.engine.currentId;
+  const selected = [...doc.querySelectorAll("#lib-content .track-select")]
+    .filter((input) => input.dataset.trackId !== playingId).slice(0, 2);
+  selected.forEach((input) => input.click());
+  check("bulk selection counts checked songs", $("lib-selection-count").textContent === "2 selected");
+  $("lib-remove-selected").click();
+  check("bulk removal confirms before modifying queue", $("remove-dialog").open && window.App.state.queue.length === 4);
+  $("remove-confirm").click();
+  check("bulk removal keeps the playing song", window.App.state.queue.length === 2 && window.SB.engine.currentId === playingId && window.App.state.isPlaying);
+
 
   /* ---- right panel ---- */
   console.log("\n[right panel]");
@@ -446,6 +468,8 @@ async function main() {
   console.log("\n[clear]");
   doc.querySelector('.nav-item[data-view="library"]').click();
   $("btn-clear").click();
+  check("clear asks for confirmation", $("remove-dialog").open && window.App.state.queue.length === 2);
+  $("remove-confirm").click();
   await sleep(20);
   check("queue empty", window.App.state.queue.length === 0);
   check("library collage clears with queue", $("lib-hero-mosaic").children.length === 0);

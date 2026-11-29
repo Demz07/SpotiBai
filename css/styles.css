@@ -3829,3 +3829,57 @@ html.vt-on .view.active {
 @media (max-width: 720px) {
   .playback-notice { bottom: calc(var(--nowbar-h) + 64px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Queue management: touch-sized selection, native sharing, explicit removal. */
+.lib-toolbar { flex-wrap: wrap; }
+.lib-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 24px;
+  background: #1a2b20;
+  font-size: 13px;
+}
+.lib-selection[hidden] { display: none; }
+.lib-selection label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.track-select, #lib-select-all { width: 24px; height: 24px; accent-color: #1ed760; cursor: pointer; }
+.lib-content .tr.is-selected { background: #1ed76020; outline: 1px solid #1ed76060; }
+.lib-content.view-grid.is-selecting .idx-cell {
+  display: flex;
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 16px;
+  padding: 4px;
+  border-radius: 5px;
+  background: #000b;
+}
+#btn-select[aria-pressed="true"] { border-color: #1ed760; color: #1ed760; }
+.pill-btn.danger { background: #c83245; color: #fff; }
+.pill-btn:disabled { opacity: .45; cursor: not-allowed; }
+.remove-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(480px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  z-index: 350;
+  padding: 24px;
+  border: 1px solid #666;
+  border-radius: 16px;
+  background: #181818;
+  color: #fff;
+}
+.remove-dialog:not([open]) { display: none; }
+.remove-dialog::backdrop { background: #000b; }
+.remove-dialog p { margin: 12px 0; line-height: 1.6; }
+.remove-dialog ul { padding-left: 20px; overflow-wrap: anywhere; color: #ccc; }
+.remove-dialog-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
+@media (max-width: 720px) {
+  .lib-toolbar { flex-basis: 100%; }
+  .lib-toolbar .inline-search { flex: 1 1 140px; }
+  .lib-selection { padding: 10px 14px; gap: 10px; }
+}

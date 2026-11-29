@@ -92,7 +92,27 @@ installs as a PWA.
 - **Playlist unpacking** — RSS feed, public Piped/Invidious APIs, proxied page
   scrape and the iframe probe (same fallback chain as the original)
 - **Queue** — persisted to `localStorage`, accent-insensitive search with
-  highlighting, per-row remove, duplicate protection
+  highlighting, confirmed per-row removal, duplicate protection
+- **Safe bulk removal** — in Your Library, choose **Select songs**, tick tracks
+  in list/thumbs/grid view, or use **Select shown** for the current library filter.
+  Selections outside that filter remain selected; the total selected count is
+  shown. **Remove selected** asks for confirmation; Cancel keeps your selection,
+  and Done exits selection mode without removing anything. Clearing the whole
+  queue also requires confirmation. The dialog snapshots its targets so later
+  additions/reordering cannot accidentally remove other songs. A surviving
+  playing song keeps its playback position; removing the current song chooses
+  a remaining song while preserving paused/playing intent.
+- **Share playlist** — opens the native Android/browser share sheet when the
+  Web Share API supports it, invoked directly from a button tap (HTTPS required
+  by supporting browsers). No pointer/touch detection excludes tablets or
+  desktop-mode Android browsers. Cancellation does not silently copy anything;
+  an unavailable/failed share falls back to copying the link, then a manual-copy
+  prompt if clipboard access also fails. Shares contain the full valid playlist,
+  independent of filtering/selection, including tracks previously marked failed.
+  Links are limited to the first 500 unique video IDs, with truncation disclosed;
+  recipients use the existing shared-playlist import flow. Queue metadata, lyrics
+  settings and sync offsets are not included. Actual Android share-sheet UI still
+  needs a physical-device check.
 - **Transport** — shuffle “bag” (every song plays once before repeating),
   history-aware previous, repeat-one, ENDED fallback for throttled tabs
 - **Lyrics** — LRCLIB synced/plain lyrics with artist, exact normalized title,

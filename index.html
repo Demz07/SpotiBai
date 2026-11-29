@@ -428,18 +428,20 @@
 
                 <span class="toolbar-spacer"></span>
 
+                <button class="pill-btn ghost compact" id="btn-select" type="button" aria-pressed="false" aria-controls="lib-selection">Select songs</button>
                 <button
-                  class="icon-btn"
+                  class="pill-btn ghost compact"
                   id="btn-share"
                   type="button"
-                  title="Share this queue as a link"
-                  aria-label="Share queue"
+                  title="Share your playlist"
+                  aria-label="Share playlist"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path
                       d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.8.43-.8.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"
                     />
                   </svg>
+                  <span>Share playlist</span>
                 </button>
                 <button
                   class="icon-btn danger"
@@ -467,6 +469,12 @@
               </div>
             </div>
 
+            <div class="lib-selection" id="lib-selection" role="group" aria-label="Bulk song removal" hidden>
+              <label><input id="lib-select-all" type="checkbox" /> Select shown</label>
+              <span id="lib-selection-count" role="status" aria-live="polite">0 selected</span>
+              <button class="pill-btn compact danger" id="lib-remove-selected" type="button" disabled>Remove selected</button>
+              <button class="pill-btn ghost compact" id="lib-selection-cancel" type="button">Done</button>
+            </div>
             <div class="lib-content view-list" id="lib-content"></div>
           </section>
         </div>
@@ -997,6 +1005,16 @@
         </p>
       </div>
     </div>
+
+    <dialog class="remove-dialog" id="remove-dialog" aria-labelledby="remove-dialog-title" aria-describedby="remove-dialog-description">
+      <h2 id="remove-dialog-title">Remove song?</h2>
+      <p id="remove-dialog-description"></p>
+      <ul id="remove-dialog-list"></ul>
+      <div class="remove-dialog-actions">
+        <button class="pill-btn ghost" id="remove-cancel" type="button" autofocus>Cancel</button>
+        <button class="pill-btn danger" id="remove-confirm" type="button">Remove</button>
+      </div>
+    </dialog>
 
     <dialog class="install-dialog" id="install-dialog" aria-labelledby="install-title" aria-describedby="install-description">
       <h2 id="install-title">Install SpotiBai</h2>

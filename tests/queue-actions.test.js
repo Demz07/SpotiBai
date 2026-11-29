@@ -1,0 +1,436 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { JSDOM } = require("jsdom");
+const core = require("../js/player-core.js");
+const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../js/app.js"), "utf8");
+const tracks = [
+  { id: "UqyT8IEBkvY", title: "First Match", artist: "Group" },
+  { id: "OPf0YbXqDm0", title: "Not in filter", artist: "Other" },
+  { id: "fJ9rUzIMcZQ", title: "Second Match", artist: "Group" },
+  { id: "y6120QOlsfU", title: "Last Song", artist: "Other" },
+];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function setup(t) {
+  const dom = new JSDOM(html, {
+    url: "https://spotibai.test/",
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+  });
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: true });
+  w.requestAnimationFrame = () => 1;
+  w.cancelAnimationFrame = () => {};
+  const handlers = {};
+  const loads = [];
+  const media = {};
+  w.navigator.mediaSession = {
+    setActionHandler(action, fn) {
+      media[action] = fn;
+    },
+  };
+  w.MediaMetadata = class {
+    constructor(data) {
+      Object.assign(this, data);
+    }
+  };
+  const engine = {
+    currentId: null,
+    seq: 0,
+    time: 0,
+    on(event, fn) {
+      handlers[event] = fn;
+    },
+    isReady: () => true,
+    load(id, { autoplay } = {}) {
+      this.currentId = id;
+      this.seq++;
+      this.time = 0;
+      loads.push(id);
+      handlers.state?.({ state: autoplay ? "playing" : "paused" });
+    },
+    play() {
+      if (this.currentId) handlers.state({ state: "playing" });
+    },
+    pause() {
+      handlers.state({ state: "paused" });
+    },
+    toggle() {
+      if (w.App.state.isPlaying) this.pause();
+      else this.play();
+    },
+    stop() {
+      this.currentId = null;
+      this.seq++;
+      this.time = 0;
+    },
+    seekSeconds(sec) {
+      this.time = sec;
+    },
+    getTime() {
+      return this.time;
+    },
+    getDuration: () => 180,
+    setVolume() {},
+    endedFallbackDue: () => false,
+    videoData: () => null,
+  };
+  const noop = () => {};
+  w.PlayerCore = core;
+  w.SB = {
+    engine,
+    importer: { init: noop, fetchTrackMeta: async () => "unknown" },
+    search: { init: noop, refreshQueueState: noop, cancel: noop },
+    lyrics: {
+      init: noop,
+      onTrackChange: noop,
+      onMetaChange: noop,
+      onShown: noop,
+      onHidden: noop,
+      updateHighlight: noop,
+      onPlaying: noop,
+    },
+    visuals: {
+      init: noop,
+      renderCollage: noop,
+      renderPlayer: noop,
+      updateProgress: noop,
+    },
+    pip: { init: noop },
+    art: {
+      makeImg() {
+        return w.document.createElement("img");
+      },
+      applyImages: noop,
+      officialArtFor: () => null,
+      youtubeThumb: (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      refreshTrack: noop,
+    },
+  };
+  vm.runInContext(source, dom.getInternalVMContext());
+  await sleep(0); // real DOMContentLoaded boots the app once
+  const App = w.App;
+  App.state.queue = tracks.map((track) => ({ ...track }));
+  App.state.currentIndex = 0;
+  App.renderAll();
+  handlers.ready();
+  const el = (id) => w.document.getElementById(id);
+  function query(text) {
+    el("global-search").value = text;
+    el("global-search").dispatchEvent(new w.Event("input", { bubbles: true }));
+  }
+  function leave(view = "home") {
+    w.document.querySelector(`.nav-item[data-view="${view}"]`).click();
+  }
+  function current() {
+    return App.state.currentIndex;
+  }
+  function ended() {
+    handlers.ended();
+  }
+  return {
+    w,
+    App,
+    engine,
+    loads,
+    handlers,
+    media,
+    el,
+    query,
+    leave,
+    current,
+    ended,
+  };
+}
+
+
+const removeButton = (w, index = 0, area = "lib-content") =>
+  w.document.querySelectorAll(`#${area} .actions .icon-btn`)[index];
+const checkSong = (w, index = 0) => w.document.querySelectorAll("#lib-content .track-select")[index];
+function filterLibrary(w, value) {
+  const input = w.document.getElementById("lib-search");
+  input.value = value;
+  input.dispatchEvent(new w.Event("input", { bubbles: true }));
+}
+
+test("X requires a modal confirmation; Cancel/Escape leave the queue and playback untouched", async (t) => {
+  const { w, App, el, engine, loads } = await setup(t);
+  App.playTrack(0);
+  engine.time = 42;
+  const queue = App.state.queue;
+  const before = loads.length;
+  const button = removeButton(w, 1);
+  button.focus();
+  button.click();
+  assert.equal(el("remove-dialog").open, true);
+  assert.equal(w.document.activeElement, el("remove-cancel"));
+  assert.equal(queue.length, 4);
+  assert.match(el("remove-dialog-description").textContent, /Not In Filter/i);
+  el("remove-cancel").click();
+  assert.equal(el("remove-dialog").open, false);
+  assert.equal(w.document.activeElement, button);
+  button.click();
+  el("remove-dialog").dispatchEvent(new w.Event("cancel", { cancelable: true }));
+  assert.equal(el("remove-dialog").open, false);
+  assert.equal(App.state.queue, queue);
+  assert.equal(queue.length, 4);
+  assert.equal(engine.time, 42);
+  assert.equal(loads.length, before);
+});
+
+test("Home, Search and right-panel X controls also require confirmation", async (t) => {
+  const { w, el, App, query } = await setup(t);
+  removeButton(w, 1, "home-table").click();
+  assert.equal(el("remove-dialog").open, true);
+  el("remove-cancel").click();
+  query("match");
+  removeButton(w, 0, "search-results").click();
+  assert.equal(el("remove-dialog").open, true);
+  el("remove-cancel").click();
+  w.document.querySelector("#rp-list .icon-btn").click();
+  assert.equal(el("remove-dialog").open, true);
+  el("remove-cancel").click();
+  assert.equal(App.state.queue.length, 4);
+});
+
+test("confirmation uses stable song identity when the queue changes while the modal is open", async (t) => {
+  const { w, App, el } = await setup(t);
+  const target = App.state.queue[1];
+  removeButton(w, 1).click();
+  App.state.queue.unshift({ id: "dQw4w9WgXcQ", title: "Added later", artist: "Artist" });
+  el("remove-confirm").click();
+  assert.equal(App.state.queue.includes(target), false);
+  assert.equal(App.state.queue[0].title, "Added later");
+  assert.equal(App.state.queue.length, 4);
+  el("remove-confirm").click(); // Duplicate confirmation cannot remove another song.
+  assert.equal(App.state.queue.length, 4);
+});
+
+test("a removed/re-added song with the same ID is not deleted by a stale confirmation", async (t) => {
+  const { w, App, el } = await setup(t);
+  const original = App.state.queue[1];
+  removeButton(w, 1).click();
+  const replacement = { ...original };
+  App.state.queue[1] = replacement;
+  el("remove-confirm").click();
+  assert.equal(App.state.queue.includes(replacement), true);
+  assert.equal(App.state.queue.length, 4);
+});
+
+test("bulk selection works across list/thumbs/grid without starting playback or losing selection", async (t) => {
+  const { w, el, loads } = await setup(t);
+  const before = loads.length;
+  el("btn-select").click();
+  checkSong(w, 0).click();
+  checkSong(w, 2).click();
+  assert.equal(el("lib-selection-count").textContent, "2 selected");
+  assert.equal(el("lib-select-all").indeterminate, true);
+  for (const view of ["thumbs", "grid", "list"]) {
+    w.document.querySelector(`.vs-btn[data-view="${view}"]`).click();
+    assert.equal(checkSong(w, 0).checked, true);
+    assert.equal(checkSong(w, 1).checked, false);
+    assert.equal(checkSong(w, 2).checked, true);
+  }
+  assert.equal(w.document.querySelectorAll("#home-table .track-select").length, 0);
+  assert.equal(loads.length, before);
+  el("lib-selection-cancel").click();
+  assert.equal(el("lib-selection").hidden, true);
+  assert.equal(w.document.querySelectorAll(".track-select").length, 0);
+});
+
+test("Select shown follows the library filter; selections persist outside the filter and can be cancelled", async (t) => {
+  const { w, App, el } = await setup(t);
+  el("btn-select").click();
+  checkSong(w, 1).click();
+  filterLibrary(w, "match");
+  el("lib-select-all").click();
+  assert.equal(el("lib-selection-count").textContent, "3 selected");
+  assert.equal(el("lib-select-all").checked, true);
+  el("lib-remove-selected").click();
+  assert.match(el("remove-dialog-title").textContent, /3 songs/);
+  assert.equal(App.state.queue.length, 4);
+  el("remove-cancel").click();
+  assert.equal(el("lib-selection-count").textContent, "3 selected");
+  el("lib-select-all").click();
+  assert.equal(el("lib-selection-count").textContent, "1 selected", "unselect shown leaves hidden selections alone");
+  filterLibrary(w, "no such track");
+  assert.equal(el("lib-select-all").disabled, true);
+  filterLibrary(w, "");
+  assert.equal(checkSong(w, 1).checked, true);
+});
+
+test("bulk remove is atomic and preserves a surviving current song's time/playing state", async (t) => {
+  const { w, App, engine, el, loads } = await setup(t);
+  App.playTrack(2);
+  engine.time = 57;
+  const current = App.state.queue[2];
+  const queue = App.state.queue;
+  const before = loads.length;
+  el("btn-select").click();
+  checkSong(w, 0).click();
+  checkSong(w, 3).click();
+  el("lib-remove-selected").click();
+  el("remove-confirm").click();
+  assert.equal(App.state.queue, queue);
+  assert.equal(queue.length, 2);
+  assert.equal(queue[App.state.currentIndex], current);
+  assert.equal(engine.time, 57);
+  assert.equal(App.state.isPlaying, true);
+  assert.equal(loads.length, before);
+  assert.equal(el("lib-selection").hidden, true);
+});
+
+test("removing a paused current song chooses the next survivor without autoplay; select-all can empty the queue", async (t) => {
+  const { w, App, engine, el } = await setup(t);
+  App.playTrack(1, { autoplay: false });
+  el("btn-select").click();
+  checkSong(w, 0).click();
+  checkSong(w, 1).click();
+  el("lib-remove-selected").click();
+  el("remove-confirm").click();
+  assert.equal(engine.currentId, tracks[2].id);
+  assert.equal(App.state.isPlaying, false);
+  el("btn-select").click();
+  el("lib-select-all").click();
+  el("lib-remove-selected").click();
+  el("remove-confirm").click();
+  assert.equal(App.state.queue.length, 0);
+  assert.equal(engine.currentId, null);
+  assert.equal(el("btn-share").disabled, true);
+});
+
+test("clear queue confirms a snapshot and does not remove songs added while confirming", async (t) => {
+  const { App, el } = await setup(t);
+  el("btn-clear").click();
+  assert.equal(App.state.queue.length, 4);
+  App.state.queue.push({ id: "dQw4w9WgXcQ", title: "New song", artist: "Artist" });
+  el("remove-confirm").click();
+  assert.equal(App.state.queue.length, 1);
+  assert.equal(App.state.queue[0].title, "New song");
+});
+
+test("confirmation renders untrusted song names as text and ignores transport shortcuts", async (t) => {
+  const { w, App, el, loads } = await setup(t);
+  App.state.queue[1].title = '<img src=x onerror="alert(1)">';
+  App.renderAll();
+  const before = loads.length;
+  removeButton(w, 1).click();
+  assert.equal(el("remove-dialog").querySelectorAll("img").length, 0);
+  assert.match(el("remove-dialog-list").textContent, /<img/);
+  w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }));
+  assert.equal(loads.length, before);
+});
+
+test("native playlist sharing opens regardless of pointer type and shares the whole valid queue", async (t) => {
+  const { w, App, el } = await setup(t);
+  w.matchMedia = () => ({ matches: false }); // Android desktop mode / tablet with mouse.
+  App.state.queue[1].failed = true;
+  let shared;
+  let checked;
+  w.navigator.canShare = (data) => { checked = data; return true; };
+  w.navigator.share = async (data) => { shared = data; };
+  filterLibrary(w, "match");
+  el("btn-share").click();
+  assert.ok(shared, "native API is invoked in the click stack, before clipboard/await work");
+  await sleep(0);
+  assert.equal(shared, checked);
+  assert.deepEqual(core.parseShareLink(shared.url), tracks.map((track) => track.id));
+  assert.equal(shared.title, "SpotiBai playlist");
+  assert.match(shared.text, /4 songs/);
+  assert.equal(el("btn-share").disabled, false);
+});
+
+test("only one share sheet opens at a time and cancellation does not copy behind the user's back", async (t) => {
+  const { w, el } = await setup(t);
+  let reject;
+  let calls = 0;
+  let copies = 0;
+  w.navigator.share = () => { calls++; return new Promise((resolve, fail) => { reject = fail; }); };
+  w.navigator.clipboard = { writeText: async () => { copies++; } };
+  el("btn-share").click();
+  el("btn-share").click();
+  assert.equal(calls, 1);
+  assert.equal(el("btn-share").disabled, true);
+  reject(Object.assign(new Error("cancelled"), { name: "AbortError" }));
+  await sleep(0);
+  assert.equal(copies, 0);
+  assert.equal(el("btn-share").disabled, false);
+});
+
+test("unavailable, unsupported and rejected native share use the clipboard fallback", async (t) => {
+  for (const kind of ["missing", "unsupported", "denied"]) {
+    const { w, el } = await setup(t);
+    let copied;
+    let nativeCalls = 0;
+    if (kind !== "missing") w.navigator.share = async () => { nativeCalls++; throw new Error("not allowed"); };
+    if (kind === "unsupported") w.navigator.canShare = () => false;
+    w.navigator.clipboard = { writeText: async (url) => { copied = url; } };
+    el("btn-share").click();
+    await sleep(0);
+    assert.deepEqual(core.parseShareLink(copied), tracks.map((track) => track.id));
+    assert.equal(nativeCalls, kind === "denied" ? 1 : 0);
+    assert.match(el("toast").textContent, /LINK COPIED/);
+  }
+});
+
+test("sharing discloses the existing link limit instead of claiming to share more songs", async (t) => {
+  const { w, App, el } = await setup(t);
+  App.state.queue = Array.from({ length: core.MAX_SHARED_TRACKS + 1 }, (_, i) => ({ id: String(i).padStart(11, "0"), title: `Song ${i}`, artist: "Artist" }));
+  let shared;
+  w.navigator.share = async (data) => { shared = data; };
+  el("btn-share").click();
+  await sleep(0);
+  assert.equal(core.parseShareLink(shared.url).length, core.MAX_SHARED_TRACKS);
+  assert.match(shared.text, /500 of 501/);
+  assert.match(el("toast").textContent, /FIRST 500 OF 501/);
+});
+
+test("manual-copy fallback provides the playlist URL and cleans up clipboard helper elements", async (t) => {
+  const { w, el } = await setup(t);
+  let prompted;
+  w.navigator.clipboard = { writeText: async () => { throw new Error("blocked"); } };
+  w.document.execCommand = () => { throw new Error("unsupported"); };
+  w.prompt = (text, url) => { prompted = url; };
+  const before = w.document.querySelectorAll("textarea").length;
+  el("btn-share").click();
+  await sleep(0);
+  assert.deepEqual(core.parseShareLink(prompted), tracks.map((track) => track.id));
+  assert.equal(w.document.querySelectorAll("textarea").length, before);
+  assert.equal(el("btn-share").disabled, false);
+});
+
+test("keyboard row activation fires once, and keyboard checkbox/removal actions never start playback", async (t) => {
+  const { w, App, el } = await setup(t);
+  const row = w.document.querySelector("#lib-content .tr");
+  row.focus();
+  row.dispatchEvent(new w.KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+  assert.equal(App.state.isPlaying, true, "row Space must not bubble into a second global play toggle");
+  App.togglePlay();
+  const x = removeButton(w, 1);
+  x.focus();
+  x.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  assert.equal(App.state.isPlaying, false);
+  el("btn-select").click();
+  const check = checkSong(w, 1);
+  check.focus();
+  check.dispatchEvent(new w.KeyboardEvent("keydown", { key: " ", bubbles: true }));
+  assert.equal(App.state.isPlaying, false);
+});
+
+test("selection is ID-based across reordering and pruned when selected songs disappear", async (t) => {
+  const { w, App, el } = await setup(t);
+  el("btn-select").click();
+  checkSong(w, 1).click();
+  const selectedId = App.state.queue[1].id;
+  App.state.queue.reverse();
+  App.renderAll();
+  assert.equal(w.document.querySelector(`#lib-content input[data-track-id="${selectedId}"]`).checked, true);
+  App.removeIndex(App.state.queue.findIndex((track) => track.id === selectedId));
+  assert.equal(el("lib-selection-count").textContent, "0 selected");
+  assert.equal(el("lib-remove-selected").disabled, true);
+});
