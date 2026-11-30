@@ -481,7 +481,7 @@ test("rapid navigation handles skipped view transitions without leaving animatio
   await sleep(0);
   assert.equal(App.state.view, "library");
   assert.ok(el("view-library").classList.contains("active"));
-  assert.equal(w.document.documentElement.classList.contains("vt-on"), false);
+  assert.equal(w.document.querySelectorAll(".route-leaving").length, 0);
 });
 
 
@@ -691,4 +691,90 @@ test("denied fullscreen is handled without a page error or playback interruption
   await el("ctl-fullscreen").onclick();
   assert.match(el("toast").textContent, /COULD NOT OPEN FULLSCREEN/);
   assert.equal(engine.seq, seq);
+});
+
+test("tab title is only SpotiBai and route crossfades never capture or slide the entire page", async t => {
+  const { w } = await setup(t);
+  assert.equal(w.document.title, "SpotiBai");
+  const css = fs.readFileSync(path.join(__dirname, "../css/styles.css"), "utf8");
+  assert.match(css, /:root \{ view-transition-name: none; \}/);
+  assert.match(css, /\.views \{ view-transition-name: route-content;/);
+  assert.match(css, /::view-transition-old\(route-content\)/);
+  assert.doesNotMatch(css, /animation: vtIn|animation: vtOut|animation: viewIn 0\.32s/);
+});
+
+test("delayed native navigation callbacks cannot restore stale routes and scroll/focus are applied with the chosen view", async t => {
+  const { w, App, el, engine } = await setup(t);
+  App.playTrack(1); engine.time = 37; const seq = engine.seq;
+  const callbacks = [], transitions = [];
+  w.matchMedia = () => ({ matches: false });
+  w.document.startViewTransition = apply => {
+    callbacks.push(apply);
+    let finish;
+    const finished = new Promise(resolve => finish = resolve);
+    const transition = { ready: Promise.resolve(), finished, skipped: false, skipTransition() { this.skipped = true; }, finish };
+    transitions.push(transition); return transition;
+  };
+  const nav = name => w.document.querySelector(`.nav-item[data-view="${name}"]`).click();
+  nav("search"); nav("library"); nav("home");
+  callbacks.reverse().forEach(apply => apply());
+  transitions.forEach(t => t.finish()); await sleep(40);
+  assert.equal(App.state.view, "home");
+  assert.equal(w.document.querySelectorAll('.view.active').length, 1);
+  assert.equal(el("view-home").classList.contains("active"), true);
+  assert.notEqual(w.document.activeElement, el("global-search"));
+  assert.equal(el("view-search").getAttribute("aria-hidden"), "true");
+  assert.equal(engine.seq, seq); assert.equal(engine.time, 37);
+  assert.ok(transitions.every(t => t.skipped));
+});
+
+test("fallback crossfades keep outgoing content painted and clean up after rapid navigation", async t => {
+  const { w, el } = await setup(t);
+  w.matchMedia = () => ({ matches: false });
+  const animations = [];
+  w.Element.prototype.animate = function(frames, options) {
+    let finish;
+    const animation = { target: this, frames, options, finished: new Promise(resolve=>finish=resolve), finish, cancel() {} };
+    animations.push(animation); return animation;
+  };
+  w.document.querySelector('.nav-item[data-view="library"]').click();
+  assert.equal(el("view-library").classList.contains("active"), true);
+  assert.equal(el("view-home").classList.contains("route-leaving"), true);
+  assert.equal(el("view-home").inert, true);
+  assert.equal(el("views").classList.contains("route-crossfading"), true);
+  assert.equal(animations.length, 2);
+  assert.equal(animations[0].options.duration, animations[1].options.duration);
+  assert.deepEqual(Object.keys(animations[0].frames[0]), ["opacity"]);
+  w.document.querySelector('.nav-item[data-view="search"]').click();
+  assert.equal(el("view-home").classList.contains("route-leaving"), false);
+  animations.forEach(a=>a.finish()); await sleep(0);
+  assert.equal(w.document.querySelectorAll('.view.active').length, 1);
+  assert.equal(el("view-search").classList.contains("active"), true);
+  assert.equal(w.document.querySelectorAll('.route-leaving').length, 0);
+  assert.equal(el("views").classList.contains("route-crossfading"), false);
+});
+
+test("same-screen navigation and reduced motion never start a new animation; route scroll positions are restored", async t => {
+  const { w, el } = await setup(t);
+  let calls = 0;
+  w.document.startViewTransition = () => { ++calls; throw Error("not expected"); };
+  el("views").scrollTop = 123;
+  w.document.querySelector('.nav-item[data-view="home"]').click();
+  assert.equal(el("views").scrollTop, 123);
+  w.document.querySelector('.nav-item[data-view="library"]').click();
+  el("views").scrollTop = 234;
+  w.document.querySelector('.nav-item[data-view="home"]').click();
+  assert.equal(el("views").scrollTop, 123);
+  w.document.querySelector('.nav-item[data-view="library"]').click();
+  assert.equal(el("views").scrollTop, 234);
+  assert.equal(calls, 0);
+});
+
+test("a synchronously failing native transition falls back to a usable selected screen", async t => {
+  const { w, el } = await setup(t);
+  w.matchMedia = () => ({ matches: false });
+  w.document.startViewTransition = () => { throw Error("not allowed"); };
+  assert.doesNotThrow(()=>w.document.querySelector('.nav-item[data-view="library"]').click());
+  assert.equal(el("view-library").classList.contains("active"), true);
+  assert.equal(el("view-library").inert, false);
 });
