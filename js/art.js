@@ -17,6 +17,32 @@
   const artLookups = new Map(); // video id -> pending Promise<url>
   const artRetryAt = new Map(); // video id -> no retry before (offline)
   let jsonpSeq = 0;
+  let running = 0;
+  const jobs = [];
+  function schedule(id, task, priority) {
+    const pending = new Promise((resolve, reject) => {
+      const job = { id, task, resolve, reject };
+      if (priority) jobs.unshift(job); else jobs.push(job);
+    });
+    pump(); return pending;
+  }
+  function pump() {
+    while (running < 2 && jobs.length) {
+      const job = jobs.shift(); ++running;
+      Promise.resolve().then(job.task).then(job.resolve, job.reject).finally(() => { --running; pump(); });
+    }
+  }
+  const observed = new Set();
+  let pruneTimer = null;
+  const observer = root.IntersectionObserver ? new root.IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      observer.unobserve(entry.target);
+      observed.delete(entry.target);
+      const track = entry.target._artTrack;
+      delete entry.target._artTrack;
+      prefetchNext(track);
+    }
+  }, { rootMargin: "100px" }) : null;
 
   function loadCache() {
     try {
@@ -80,21 +106,27 @@
   }
 
   /* Only a result with the same song name AND artist is accepted. */
-  function lookupOfficialArt(track) {
+  function lookupOfficialArt(track, priority = true) {
     if (!track || !core.isVideoId(track.id) || core.needsMetadata(track)) {
-      return Promise.resolve("");
-    }
-    if (artCache.has(track.id)) return Promise.resolve(officialArtFor(track.id));
-    if (artLookups.has(track.id)) return artLookups.get(track.id);
-    if (Date.now() < (artRetryAt.get(track.id) || 0)) {
       return Promise.resolve("");
     }
     const query = core.artSearchQuery(track.title, track.artist);
     if (!query) return Promise.resolve("");
+    const signature = JSON.stringify(query);
+    const cached = artCache.get(track.id);
+    const sameQuery = cached && (!cached.q || cached.q === signature);
+    const fresh = cached && (cached.u || Date.now() - cached.t < 3 * 24 * 3600 * 1000);
+    if (sameQuery && fresh && (!cached.u || typeof cached.album === "string")) return Promise.resolve(officialArtFor(track.id));
+    if (cached && (!sameQuery || !fresh)) artCache.delete(track.id); // Metadata corrections and old misses can retry.
+    if (artLookups.has(track.id)) {
+      if (priority) { const i = jobs.findIndex(job => job.id === track.id); if (i > 0) jobs.unshift(...jobs.splice(i, 1)); }
+      return artLookups.get(track.id);
+    }
+    if (Date.now() < (artRetryAt.get(track.id) || 0)) return Promise.resolve("");
 
     const id = track.id;
-    const pending = (async () => {
-      let url = "";
+    const pending = schedule(id, async () => {
+      let url = "", album = "", duration = 0;
       let reached = false;
       try {
         const reply = await jsonp(
@@ -104,6 +136,11 @@
         );
         reached = true;
         url = core.pickItunesArt(reply, query);
+        if (url) {
+          const match = reply.results.find(r => core.isSameSongName(r.trackName, query.track) && core.isSameSongName(r.artistName, query.artist) && core.upscaleItunesArt(r.artworkUrl100 || r.artworkUrl60, 600) === url);
+          album = match?.collectionName || "";
+          duration = Number(match?.trackTimeMillis) / 1000 || 0;
+        }
       } catch (e) {}
       if (!url) {
         try {
@@ -116,33 +153,36 @@
           );
           if (reply && !reply.error) reached = true;
           url = core.pickDeezerArt(reply, query);
+          if (url) {
+            const match = reply.data.find(r => core.isSameSongName(r.title_short || r.title, query.track) && core.isSameSongName(r.artist?.name, query.artist) && [r.album?.cover_xl, r.album?.cover_big, r.album?.cover_medium].includes(url));
+            album = match?.album?.title || ""; duration = Number(match?.duration) || 0;
+          }
         } catch (e) {}
       }
       // Save finds and answered misses; skip saving when offline entirely.
       if (url || reached) {
         artCache.delete(id);
-        artCache.set(id, { u: url, t: Date.now() });
+        artCache.set(id, { u: url, t: Date.now(), q: signature, album: String(album).slice(0, 200), duration });
         saveCache();
+        if (url) applyImages(id);
+        root.dispatchEvent(new root.CustomEvent("spotibai:art", { detail: { id } }));
+        SB.pip?.refresh?.();
       } else {
         artRetryAt.set(id, Date.now() + 60000);
       }
       return url;
-    })();
+    }, priority);
 
     artLookups.set(id, pending);
-    pending.finally(() => artLookups.delete(id));
+    pending.then(() => artLookups.delete(id), () => artLookups.delete(id));
     return pending;
   }
 
   /* Called when the current track (re)displays. */
   function refreshTrack(track, onFound) {
     if (!track || !track.id) return Promise.resolve("");
-    if (artCache.has(track.id)) {
-      prefetchNext(track);
-      return Promise.resolve(officialArtFor(track.id));
-    }
     return lookupOfficialArt(track).then((url) => {
-      if (onFound && url) onFound(url);
+      if (url) { applyImages(track.id); if (onFound) onFound(url); }
       prefetchNext(track);
       return url;
     });
@@ -150,34 +190,46 @@
 
   /* Load (and warm the browser cache for) another track's cover. */
   function prefetchNext(track) {
-    if (!track || !track.id || artCache.has(track.id)) return;
-    lookupOfficialArt(track).then((url) => {
+    if (!track || !track.id) return;
+    lookupOfficialArt(track, false).then((url) => {
       if (url) new Image().src = url;
     });
   }
 
-  /* Re-point every art image belonging to `id` at its best URL.
-     Images are marked with data-track-id so re-renders are cheap. */
+  function setOfficial(img, id, url) {
+    if (img.dataset.failedOfficial === url) return;
+    img.dataset.official = "1";
+    img.dataset.officialUrl = url;
+    img.hidden = false;
+    let proxy = false;
+    img.onerror = () => {
+      if (img.dataset.officialOnly === "1" && !proxy) {
+        proxy = true;
+        img.src = `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=600&h=600&fit=cover&output=jpg`;
+        return;
+      }
+      img.dataset.failedOfficial = url;
+      img.dataset.official = "0";
+      img.onerror = () => { img.hidden = true; };
+      if (img.dataset.officialOnly === "1") { img.hidden = true; img.removeAttribute("src"); }
+      else img.src = youtubeThumb(id, img.dataset.quality || "hqdefault");
+    };
+    img.src = url;
+  }
+
+  /* An adopted Document PiP image lives in a separate document. Update both. */
   function applyImages(id) {
     if (!id) return;
     const best = officialArtFor(id);
     if (!best) return;
-    document
-      .querySelectorAll(`img[data-track-id="${id}"]`)
-      .forEach((img) => {
-        if (img.dataset.official === "1") return;
-        img.dataset.official = "1";
-        img.onerror = () => {
-          img.dataset.official = "0";
-          img.onerror = null;
-          img.src = youtubeThumb(id, img.dataset.quality || "hqdefault");
-        };
-        img.src = best;
-      });
+    const documents = new Set([document, SB.pip?.getDocument?.()].filter(Boolean));
+    for (const doc of documents) doc.querySelectorAll(`img[data-track-id="${id}"]`).forEach(img => {
+      if (img.dataset.official !== "1" || img.dataset.officialUrl !== best) setOfficial(img, id, best);
+    });
   }
 
   /* Build an <img> (or placeholder) for a track. */
-  function makeImg(track, className, quality) {
+  function makeImg(track, className, quality, options = {}) {
     const img = document.createElement("img");
     img.className = className;
     img.alt = "";
@@ -191,16 +243,22 @@
     img.dataset.trackId = track.id;
     img.dataset.quality = quality || "hqdefault";
     const official = officialArtFor(track.id);
-    img.src = official || youtubeThumb(track.id, img.dataset.quality);
-    if (official) img.dataset.official = "1";
-    img.onerror = () => {
-      if (img.dataset.official === "1") {
-        img.dataset.official = "0";
-        img.src = youtubeThumb(track.id, img.dataset.quality);
-      } else {
-        img.hidden = true;
-      }
-    };
+    img.dataset.officialOnly = options.officialOnly ? "1" : "0";
+    if (official) setOfficial(img, track.id, official);
+    else if (!options.officialOnly) {
+      img.src = youtubeThumb(track.id, img.dataset.quality);
+      img.onerror = () => { img.hidden = true; };
+    } else img.hidden = true;
+    if (options.officialOnly) refreshTrack(track);
+    else if (observer) {
+      img._artTrack = { ...track }; observed.add(img); observer.observe(img);
+      if (pruneTimer === null) pruneTimer = root.setTimeout(() => {
+        pruneTimer = null;
+        for (const pending of observed) if (!pending.isConnected) {
+          observer.unobserve(pending); observed.delete(pending); delete pending._artTrack;
+        }
+      }, 50);
+    }
     return img;
   }
 
@@ -210,6 +268,7 @@
     makeImg,
     urlFor,
     officialArtFor,
+    metadataFor: id => { const entry = artCache.get(id); return { album: entry?.album || "", duration: entry?.duration || 0 }; },
     youtubeThumb,
     refreshTrack,
     prefetchNext,

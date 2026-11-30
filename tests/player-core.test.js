@@ -1036,3 +1036,12 @@ test("malformed timestamp text is not preferred over valid plain or timed lyrics
   assert.equal(core.pickLyricsMatch([bad, plain], 180, 15).id, 2);
   assert.equal(core.pickLyricsMatch([bad], 180, 15), null);
 });
+
+
+test("album artwork rejects live/remix variants of a studio recording", () => {
+  const q = { track: "Song", artist: "Artist" };
+  const wrong = {kind:"song",trackName:"Song (Live)",artistName:"Artist",artworkUrl100:"https://cover.example/live/100x100bb.jpg"};
+  assert.equal(core.pickItunesArt({results:[wrong]}, q), "");
+  assert.ok(core.pickItunesArt({results:[wrong]}, {track:"Song (Live)",artist:"Artist"}));
+  assert.equal(core.pickDeezerArt({data:[{title:"Song (Remix)",title_short:"Song",artist:{name:"Artist"},album:{cover_xl:"https://cover.example/remix.jpg"}}]}, q), "");
+});

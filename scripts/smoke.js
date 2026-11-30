@@ -236,6 +236,16 @@ async function main() {
     `got state ${YT.Player.instances[0].getPlayerState()}`,
   );
 
+  /* ---- likes: never touch the playback engine ---- */
+  const beforeLike = window.SB.engine.seq;
+  $("np-like").click();
+  check("current song can be liked without playback changes", window.SB.likes.has(window.App.state.queue[window.App.state.currentIndex].id) && window.SB.engine.seq === beforeLike);
+  $("library-liked").click();
+  check("Liked Songs shows independent saved songs", $("liked-dialog").open && $("liked-body").querySelectorAll(".playlist-song").length === 1);
+  $("liked-close").click();
+  $("np-like").click();
+  check("unlike updates saved state and current control", window.SB.likes.getAll().length === 0 && $("np-like").getAttribute("aria-pressed") === "false");
+
   /* ---- routing ---- */
   console.log("\n[routing]");
   doc.querySelector('.nav-item[data-view="search"]').click();

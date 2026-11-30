@@ -783,6 +783,11 @@
     );
   }
 
+  function sameArtVersion(a, b) {
+    const version = value => [...new Set(foldText(value).folded.match(/\b(?:live|remix|acoustic|instrumental|karaoke|cover|nightcore|slowed|sped\s+up)\b/g) || [])].sort().join("|");
+    return version(a) === version(b);
+  }
+
   /* Best official cover in an iTunes search reply, or "" when no result is
      clearly the same song by the same artist. */
   function pickItunesArt(reply, query) {
@@ -790,7 +795,7 @@
     const list = reply && Array.isArray(reply.results) ? reply.results : [];
     for (const r of list) {
       if (!r || (r.kind && r.kind !== "song")) continue;
-      if (!isSameSongName(r.trackName, query.track)) continue;
+      if (!isSameSongName(r.trackName, query.track) || !sameArtVersion(r.trackName, query.track)) continue;
       if (!isSameSongName(r.artistName, query.artist)) continue;
       if (ART_NOISE.test(`${r.artistName} ${r.collectionName || ""}`)) continue;
       const url = upscaleItunesArt(r.artworkUrl100 || r.artworkUrl60, 600);
@@ -806,7 +811,7 @@
     for (const r of list) {
       if (!r || !r.album) continue;
       const name = r.title_short || r.title;
-      if (!isSameSongName(name, query.track)) continue;
+      if (!isSameSongName(name, query.track) || !sameArtVersion(r.title || name, query.track)) continue;
       if (!r.artist || !isSameSongName(r.artist.name, query.artist)) continue;
       if (ART_NOISE.test(`${r.artist.name} ${r.album.title || ""}`)) continue;
       const url = r.album.cover_xl || r.album.cover_big || r.album.cover_medium;
@@ -837,7 +842,11 @@
       const t = Number(e.t) || 0;
       if (u === null || (u && !/^https:\/\//.test(u))) return;
       if (!u && now - t > ART_MISS_TTL_MS) return; // retry old misses
-      out.set(id, { u, t });
+      const entry = { u, t };
+      if (typeof e.q === "string") entry.q = e.q.slice(0, 500);
+      if (typeof e.album === "string") entry.album = e.album.slice(0, 200);
+      if (Number(e.duration) > 0) entry.duration = Math.min(Number(e.duration), 86400);
+      out.set(id, entry);
     });
     while (out.size > MAX_SAVED_ART) out.delete(out.keys().next().value);
     return out;
@@ -846,7 +855,11 @@
     const entries = [];
     (map instanceof Map ? map : new Map()).forEach((e, id) => {
       if (isVideoId(id) && e && typeof e.u === "string") {
-        entries.push([id, { u: e.u, t: Number(e.t) || 0 }]);
+        const entry = { u: e.u, t: Number(e.t) || 0 };
+        if (typeof e.q === "string") entry.q = e.q.slice(0, 500);
+        if (typeof e.album === "string") entry.album = e.album.slice(0, 200);
+        if (Number(e.duration) > 0) entry.duration = Math.min(Number(e.duration), 86400);
+        entries.push([id, entry]);
       }
     });
     return JSON.stringify(Object.fromEntries(entries.slice(-MAX_SAVED_ART)));

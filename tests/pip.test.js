@@ -90,7 +90,7 @@ function setup(
         if (item) img.dataset.trackId = item.id;
         return img;
       },
-      officialArtFor: () => null,
+      officialArtFor: () => "https://cover.example/original-album.jpg",
       youtubeThumb: (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
     },
     lyrics: {
@@ -410,21 +410,21 @@ test("WebKit presentation-mode fallback and source-tab shutdown clean up", async
 });
 
 
-test("phone/tablet native PiP draws a CORS-safe thumbnail immediately without waiting for background timers", async (t) => {
+test("phone/tablet native PiP draws a CORS-safe album cover immediately without waiting for background timers", async (t) => {
   for (const width of [390, 820]) {
     const { pip, images, drawnImages, metrics } = setup(t, { kind: "video", width });
     await pip.open();
     assert.equal(images[0].crossOrigin, "anonymous");
-    assert.match(images[0].src, /i\.ytimg\.com/);
+    assert.match(images[0].src, /cover\.example/);
     const before = metrics().frames;
     images[0].load();
     assert.equal(drawnImages.at(-1)[0], images[0]);
     assert.ok(metrics().frames > before, "onload explicitly publishes a new stream frame");
-    assert.deepEqual(drawnImages.at(-1).slice(1, 5), [80, 0, 480, 480], "landscape thumbnail cropped square");
+    assert.deepEqual(drawnImages.at(-1).slice(1, 5), [80, 0, 480, 480], "album image cropped square");
   }
 });
 
-test("CORS-blocked official cover falls back through resizer to video thumbnail", async (t) => {
+test("CORS-blocked official cover retries only the same album image via resizer", async (t) => {
   const { w, pip, images, drawnImages } = setup(t, { kind: "video", width: 390 });
   w.SB.art.officialArtFor = () => "https://cover.example/album.jpg";
   await pip.open();
@@ -433,13 +433,9 @@ test("CORS-blocked official cover falls back through resizer to video thumbnail"
   assert.equal(images[1].crossOrigin, "anonymous");
   assert.match(images[1].src, /^https:\/\/wsrv\.nl\//);
   assert.equal(new URL(images[1].src).searchParams.get("url"), images[0].src);
-  images[1].fail();
-  assert.match(images[2].src, /i\.ytimg\.com/);
-  images[2].fail();
-  assert.equal(images[3].crossOrigin, "anonymous");
-  assert.equal(new URL(images[3].src).searchParams.get("url"), images[2].src);
-  images[3].load();
-  assert.equal(drawnImages.at(-1)[0], images[3]);
+  images[1].load();
+  assert.equal(images.length, 2, "no YouTube-thumbnail fallback is requested");
+  assert.equal(drawnImages.at(-1)[0], images[1]);
 });
 
 test("late official artwork refreshes the same track and stale track images cannot replace it", async (t) => {
@@ -448,7 +444,7 @@ test("late official artwork refreshes the same track and stale track images cann
   images[0].load();
   w.SB.art.officialArtFor = () => "https://cover.example/late.jpg";
   tick();
-  assert.equal(drawnImages.at(-1)[0], images[0], "keep thumbnail while official art loads");
+  assert.equal(drawnImages.at(-1)[0], images[0], "keep the previous album cover while the updated cover loads");
   const lateLoad = images[1].onload;
   App.state.queue = [{ id: "OPf0YbXqDm0", title: "Second song", artist: "Other" }];
   tick();
@@ -796,4 +792,14 @@ test("floating layout and lyrics controls are right-aligned borderless white tex
   assert.match(layout, /appearance: none;/);
   assert.match(css, /\.pip-document #mini-player \.mini-lyrics-toggle \{[^}]*align-self: flex-end;[^}]*margin: 0 0 4px auto;/);
   assert.match(css, /\.mini-player \.mini-lyrics-toggle:focus-visible \{ outline: 2px solid #fff;/);
+});
+
+
+test("missing album art leaves a neutral PiP placeholder without requesting a YouTube thumbnail", async t => {
+  const { w, pip, images, drawnImages } = setup(t, { kind: "video", width: 390 });
+  w.SB.art.officialArtFor = () => "";
+  await pip.open();
+  assert.equal(images.length, 0);
+  assert.equal(drawnImages.length, 0);
+  assert.equal(pip.isOpen(), true);
 });

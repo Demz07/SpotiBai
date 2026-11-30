@@ -6,7 +6,7 @@
    ============================================================ */
 "use strict";
 
-const VERSION = "v29";
+const VERSION = "v30";
 const PREFIX = `spotibai-${VERSION}`;
 const SHELL_CACHE = `${PREFIX}-shell`;
 const MEDIA_CACHE = `${PREFIX}-media`;
@@ -20,6 +20,7 @@ const SHELL = [
   "./js/player-loader.js",
   "./js/app.js",
   "./js/playlists.js",
+  "./js/likes.js",
   "./js/engine.js",
   "./js/importer.js",
   "./js/search.js",

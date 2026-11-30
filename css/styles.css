@@ -4318,3 +4318,66 @@ svg.ui-icon { width: 20px; height: 20px; flex: none; fill: none; }
 .player-load-notice { margin: 12px; padding: 14px; border: 1px solid #444; border-radius: 10px; background: #202020; color: #ddd; }
 .player-load-notice[hidden] { display: none; }
 .player-load-notice p { margin: 0 0 10px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Desktop queue/player: compact album rows and quiet save controls. */
+.like-button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 30px; width: 30px; height: 32px; padding: 5px; border: 0; background: transparent; color: #aaa; cursor: pointer; }
+.like-button svg { width: 20px; height: 20px; }
+.like-button:hover { color: #fff; }
+.like-button.is-liked { color: #1ed760; }
+.like-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.like-button:disabled { opacity: .35; cursor: default; }
+#np-like { margin-right: 2px; }
+.liked-symbol { display: grid; place-items: center; width: 44px; height: 44px; flex: none; color: #fff; background: #49338b; border-radius: 4px; font-size: 24px; }
+#liked-description { color: #aaa; font-size: 13px; margin: 12px 0; }
+#liked-body { margin-top: 14px; }
+.liked-art { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; flex: none; background: #282828; }
+.playlist-library-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.duration-cell, .duration-heading { display: none; }
+#ctl-fullscreen { order: 10; }
+@media (min-width: 1001px) {
+  .track-table .tt-head, .track-table .tr, .lib-content.view-thumbs .tr {
+    display: grid; grid-template-columns: 24px minmax(0, 1.7fr) minmax(80px, 1fr) 46px 72px;
+    gap: 12px; align-items: center;
+  }
+  .track-table .tr, .lib-content.view-thumbs .tr { min-height: 56px; padding: 7px 12px; border-radius: 4px; margin: 0; border: 0; }
+  .track-table .tr:hover, .lib-content.view-thumbs .tr:hover { background: #ffffff12; }
+  .track-table .tr.active, .lib-content.view-thumbs .tr.active { background: #ffffff18; }
+  .tr .title-cell { min-width: 0; gap: 12px; }
+  .tr .art, .tr .art-ph { width: 40px; height: 40px; border-radius: 3px; flex: none; }
+  .tr .t-title { font-size: 14px; }
+  .tr .t-artist { display: block; font-size: 12px; margin-top: 3px; color: #b3b3b3; }
+  .lib-content.view-thumbs .album-cell, .album-cell { display: block; color: #b3b3b3; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .duration-cell, .duration-heading { display: block; color: #aaa; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .tr .actions { display: flex; gap: 2px; opacity: 1; justify-content: flex-end; }
+  .nowbar { grid-template-columns: minmax(0, 1fr) minmax(320px, 1.5fr) minmax(260px, 1fr); min-height: 78px; gap: 16px; padding: 8px 16px; border-top: 0; }
+  .np-art { width: 48px; height: 48px; border-radius: 50%; }
+  .np-title { font-size: 13px; }
+  .np-artist { font-size: 11px; }
+  .np-controls { gap: 16px; }
+  .np-controls .play-btn { width: 34px; height: 34px; background: #fff; color: #000; }
+  .np-progress { gap: 8px; }
+  .np-progress .time { font-size: 10px; }
+  .np-right { gap: 6px; }
+}
+.lib-content.view-grid .album-cell, .lib-content.view-grid .duration-cell { display: none; }
+@media (max-width: 1000px) {
+  .album-heading { display: none; }
+  .lib-content.view-thumbs .tr { grid-template-columns: 20px minmax(0, 1fr) 64px; }
+  .tr .actions { gap: 0; opacity: 1; }
+  .tr .actions .like-button, .tr .actions .song-more { width: 28px; flex-basis: 28px; padding: 4px; }
+  .track-table .tt-head { grid-template-columns: 24px minmax(0, 1fr) 64px; }
+  .track-table .tr { grid-template-columns: 24px minmax(0, 1fr) 64px; }
+  .tr .album-cell { display: none; }
+  .playlist-library-head { flex-wrap: wrap; }
+}
+
+@media (max-width: 1000px) {
+  .np-left { gap: 8px; }
+  #np-like { width: 26px; flex-basis: 26px; padding: 3px; margin-right: 0; }
+}
+
+#liked-status { color: #ffb7a7; font-size: 12px; margin-top: 12px; }
+#liked-status:empty { display: none; }
+@media (min-width: 1001px) {
+  .lib-content.view-thumbs .art, .lib-content.view-thumbs .art-ph { width: 40px; height: 40px; border-radius: 3px; }
+}

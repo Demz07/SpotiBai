@@ -665,3 +665,30 @@ test("bulk existing-playlist save and cancel leave a paused track and selection 
   assert.equal(App.state.isPlaying, false);
   assert.equal(App.state.queue.length, 4);
 });
+
+test("fullscreen enters/exits without changing playback and tracks Escape/native fullscreen changes", async t => {
+  const { w, el, engine, App } = await setup(t);
+  App.playTrack(1); engine.time = 42; const seq = engine.seq;
+  let active = null;
+  Object.defineProperty(w.document, "fullscreenElement", {get:()=>active});
+  w.document.documentElement.requestFullscreen = async () => {active = w.document.documentElement;};
+  w.document.exitFullscreen = async () => {active = null;};
+  await el("ctl-fullscreen").onclick();
+  assert.equal(el("ctl-fullscreen").getAttribute("aria-pressed"), "true");
+  await el("ctl-fullscreen").onclick();
+  assert.equal(el("ctl-fullscreen").getAttribute("aria-pressed"), "false");
+  active = w.document.documentElement; w.document.dispatchEvent(new w.Event("fullscreenchange"));
+  assert.equal(el("ctl-fullscreen").getAttribute("aria-label"), "Exit fullscreen");
+  active = null; w.document.dispatchEvent(new w.Event("fullscreenchange"));
+  assert.equal(el("ctl-fullscreen").getAttribute("aria-label"), "Enter fullscreen");
+  assert.equal(engine.seq, seq); assert.equal(engine.time, 42); assert.equal(App.state.isPlaying, true);
+});
+
+test("denied fullscreen is handled without a page error or playback interruption", async t => {
+  const { w, el, engine, App } = await setup(t);
+  App.playTrack(0); const seq = engine.seq;
+  w.document.documentElement.requestFullscreen = async () => {throw Error("Denied");};
+  await el("ctl-fullscreen").onclick();
+  assert.match(el("toast").textContent, /COULD NOT OPEN FULLSCREEN/);
+  assert.equal(engine.seq, seq);
+});
