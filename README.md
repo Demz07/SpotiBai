@@ -415,3 +415,15 @@ registration. Actual Brave/Android/iOS OS-level installation needs a device chec
 - The footer **Fullscreen** button uses the browser Fullscreen API for the app.
   Click again or use Escape to exit. It never changes playback; unsupported or
   denied requests show a message. Browser/OS permissions still apply.
+
+
+### Tracks labels and save feedback
+
+The collection is labeled **Your Tracks** throughout navigation, search, import,
+removal and playback messages. This is a wording change only: existing track
+storage keys, order, playback scopes, sharing links and playlists are unchanged.
+On mouse/trackpad devices, list-row like controls appear on row hover or keyboard
+focus without moving the layout. Touch devices keep them visible; the now-playing
+and Liked Songs controls stay visible too. A successful save shows **Song added
+to Liked Songs** (and unlike shows a removal message). Failed writes only show
+an error, never a success notification.

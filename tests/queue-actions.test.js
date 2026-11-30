@@ -487,7 +487,7 @@ test("rapid navigation handles skipped view transitions without leaving animatio
 
 test("compact playlist icon actions retain explicit accessible names and selection state", async (t) => {
   const { w, el, loads } = await setup(t);
-  const names = { "btn-select": "Select songs", "btn-share": "Share playlist", "btn-clear": "Clear queue", "lib-add": "Add songs" };
+  const names = { "btn-select": "Select songs", "btn-share": "Share playlist", "btn-clear": "Clear tracks", "lib-add": "Add songs" };
   for (const [id, label] of Object.entries(names)) {
     assert.equal(el(id).getAttribute("aria-label"), label);
     assert.ok(el(id).getAttribute("title"));
@@ -515,7 +515,7 @@ test("real song menu opens a playlist chooser or the existing queue removal conf
   assert.equal(loads.length, before);
   el("playlist-dialog-close").click();
   removeButton(w, 1).click();
-  [...el("playlist-body").querySelectorAll("button")].find(b => b.textContent === "Remove from queue").click();
+  [...el("playlist-body").querySelectorAll("button")].find(b => b.textContent === "Remove from tracks").click();
   assert.equal(el("remove-dialog").open, true);
   assert.equal(App.state.queue.length, 4);
   el("remove-cancel").click();
@@ -777,4 +777,16 @@ test("a synchronously failing native transition falls back to a usable selected 
   assert.doesNotThrow(()=>w.document.querySelector('.nav-item[data-view="library"]').click());
   assert.equal(el("view-library").classList.contains("active"), true);
   assert.equal(el("view-library").inert, false);
+});
+
+test("Tracks labels replace collection Queue copy without renaming saved storage or changing traversal", async t => {
+  const { w, App, el } = await setup(t);
+  assert.equal(w.document.querySelector('.lib-title').textContent, "Your Tracks");
+  assert.equal(el("lib-search").placeholder, "Search tracks");
+  assert.equal(el("ctl-queue").getAttribute("aria-label"), "Tracks");
+  assert.doesNotMatch(w.document.body.textContent, /\bqueue\b/i);
+  w.dispatchEvent(new w.Event("pagehide"));
+  const saved = JSON.parse(w.localStorage.getItem("spotibai:queue"));
+  assert.equal(saved.tracks.length, App.state.queue.length);
+  assert.deepEqual(Array.from(App.getPlaybackIndices()), [0,1,2,3]);
 });

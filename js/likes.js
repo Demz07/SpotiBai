@@ -29,20 +29,22 @@
     if (count) count.textContent = `${tracks.length} songs`;
     renderCurrent();
   }
-  function report(message) {
+  function report(message, kind = "error") {
     App.flash(message);
     el("liked-status").textContent = message;
+    el("liked-status").dataset.kind = kind;
   }
   function toggle(track) {
     const selected = clean([track])[0];
     if (!selected) return;
-    if (!has(selected.id) && tracks.length >= 500) { report("LIKED SONGS LIMIT: 500"); return; }
-    const next = has(selected.id) ? tracks.filter(t => t.id !== selected.id) : [...tracks, selected];
+    const wasLiked = has(selected.id);
+    if (!wasLiked && tracks.length >= 500) { report("LIKED SONGS LIMIT: 500"); return; }
+    const next = wasLiked ? tracks.filter(t => t.id !== selected.id) : [...tracks, selected];
     try { root.localStorage.setItem(KEY, root.PlayerCore.serializeQueue(next, 0)); }
     catch (e) { report("COULD NOT SAVE LIKED SONGS ON THIS DEVICE"); return; }
     tracks = next;
-    el("liked-status").textContent = "";
     sync();
+    report(wasLiked ? "Song removed from Liked Songs" : "Song added to Liked Songs", "success");
   }
   function makeButton(track) {
     const button = document.createElement("button");

@@ -19,7 +19,7 @@
     <link rel="icon" href="icons/icon-192.png" type="image/png" />
     <meta
       name="description"
-      content="SpotiBai: a Spotify-style music player with the pocket mp3 player's functionality — YouTube queues, playlists, synced lyrics and shareable links."
+      content="SpotiBai: a Spotify-style music player with the pocket mp3 player's functionality — YouTube tracks, playlists, synced lyrics and shareable links."
     />
     <link
       rel="icon"
@@ -109,7 +109,7 @@
               </svg>
             </span>
             <span class="lib-nav-meta">
-              <span class="lib-nav-title">Your Queue</span>
+              <span class="lib-nav-title">Your Tracks</span>
               <span class="lib-nav-sub" id="lib-nav-count"
                 >Playlist · 0 songs</span
               >
@@ -172,7 +172,7 @@
               autocomplete="off"
               spellcheck="false"
               enterkeyhint="go"
-              aria-label="Search your queue"
+              aria-label="Search your tracks"
             />
             <button
               type="button"
@@ -213,7 +213,7 @@
                 </div>
                 <div class="hero-meta">
                   <span class="hero-kicker">Playlist</span>
-                  <h2 class="hero-title">Your Queue</h2>
+                  <h2 class="hero-title">Your Tracks</h2>
                   <p class="hero-sub" id="hero-sub">0 songs</p>
                 </div>
                 <div class="hero-actions">
@@ -222,7 +222,7 @@
                     id="hero-play"
                     type="button"
                     title="Play"
-                    aria-label="Play your queue"
+                    aria-label="Play your tracks"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M8 5v14l11-7z" />
@@ -233,7 +233,7 @@
                     id="hero-shuffle"
                     type="button"
                     title="Shuffle"
-                    aria-label="Shuffle your queue"
+                    aria-label="Shuffle your tracks"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path
@@ -253,8 +253,8 @@
                 <div class="empty-meta">
                   <h2>Let's find something to play</h2>
                   <p>
-                    Paste YouTube links, playlists or radio mixes — we'll queue
-                    them up.
+                    Paste YouTube links, playlists or radio mixes — we'll add
+                    them to your tracks.
                   </p>
                   <button class="pill-btn primary" id="empty-add" type="button">
                     <span>Add songs</span>
@@ -275,7 +275,7 @@
 
             <section class="shelf" id="shelf-all" hidden>
               <div class="shelf-head">
-                <h2>Your queue</h2>
+                <h2>Your tracks</h2>
               </div>
               <div class="track-table" id="home-table"></div>
             </section>
@@ -287,7 +287,7 @@
               <div class="search-heading">
                 <span class="section-eyebrow">YOUR NEXT LISTEN</span>
                 <h1 class="page-title" id="search-title">Find your rhythm.</h1>
-                <p>Old favorites. New discoveries. One queue.</p>
+                <p>Old favorites. New discoveries. One collection.</p>
               </div>
               <div class="search-tips" id="search-tips">
                 <article class="tip-card">
@@ -309,13 +309,13 @@
 
               <div class="results-block" id="search-results-block" hidden>
                 <div class="shelf-head">
-                  <h2 id="search-results-title">Songs in your queue</h2>
+                  <h2 id="search-results-title">Songs in your tracks</h2>
                   <span class="results-count" id="search-results-count"></span>
                 </div>
                 <p class="search-playback-note" id="search-playback-note" role="status"></p>
                 <div class="track-table" id="search-results"></div>
                 <p class="no-results" id="search-no-results" hidden>
-                  No results found for your queue. Try adding more songs.
+                  No results found for your tracks. Try adding more songs.
                 </p>
               </div>
             </div>
@@ -334,7 +334,7 @@
               </div>
               <div class="lib-hero-meta">
                 <span class="hero-kicker">Playlist</span>
-                <h1 class="lib-title">Your Queue</h1>
+                <h1 class="lib-title">Your Tracks</h1>
                 <p class="lib-sub" id="lib-sub">0 songs</p>
               </div>
             </div>
@@ -345,7 +345,7 @@
                 id="lib-play"
                 type="button"
                 title="Play"
-                aria-label="Play your queue"
+                aria-label="Play your tracks"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M8 5v14l11-7z" />
@@ -356,7 +356,7 @@
                 id="lib-shuffle"
                 type="button"
                 title="Shuffle"
-                aria-label="Shuffle your queue"
+                aria-label="Shuffle your tracks"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -376,10 +376,10 @@
                   <input
                     type="search"
                     id="lib-search"
-                    placeholder="Search in queue"
+                    placeholder="Search tracks"
                     autocomplete="off"
                     spellcheck="false"
-                    aria-label="Search the queue"
+                    aria-label="Search tracks"
                   />
                   <span
                     class="inline-search-count"
@@ -387,7 +387,7 @@
                   ></span>
                 </label>
 
-                <div class="view-switch" role="group" aria-label="Queue view">
+                <div class="view-switch" role="group" aria-label="Tracks view">
                   <button
                     type="button"
                     class="vs-btn"
@@ -428,8 +428,8 @@
                   class="icon-btn danger"
                   id="btn-clear"
                   type="button"
-                  title="Clear the queue"
-                  aria-label="Clear queue"
+                  title="Clear all tracks"
+                  aria-label="Clear tracks"
                 >
                   <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
                                   <span>Clear</span>
@@ -451,7 +451,7 @@
             <section class="user-playlists" aria-labelledby="playlist-library-title">
               <div class="playlist-library-head"><h2 id="playlist-library-title">Your playlists</h2><div class="playlist-library-actions"><button id="library-liked" class="pill-btn ghost compact" data-open-liked type="button">♥ Liked Songs</button><button id="playlist-create" class="pill-btn ghost compact" type="button">+ Create playlist</button></div></div>
               <div id="playlist-list" class="playlist-list"></div>
-              <p id="playlist-playback" hidden><span id="playlist-playback-name"></span> <button id="playlist-playback-end" type="button">Use full queue</button></p>
+              <p id="playlist-playback" hidden><span id="playlist-playback-name"></span> <button id="playlist-playback-end" type="button">Use all tracks</button></p>
             </section>
             <div class="lib-selection" id="lib-selection" role="group" aria-label="Bulk song actions" hidden>
               <label><input id="lib-select-all" type="checkbox" /> Select shown</label>
@@ -476,7 +476,7 @@
               role="tab"
               aria-selected="true"
             >
-              Queue
+              Tracks
             </button>
             <button
               class="rp-tab"
@@ -752,8 +752,8 @@
           class="ctl-btn"
           id="ctl-queue"
           type="button"
-          title="Queue"
-          aria-label="Queue"
+          title="Tracks"
+          aria-label="Tracks"
           aria-pressed="false"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1131,7 +1131,7 @@
             <img id="mini-art" alt="" /><span class="mini-spindle"></span>
           </div>
         </div>
-        <p class="mini-eyebrow">FROM YOUR QUEUE</p>
+        <p class="mini-eyebrow">FROM YOUR TRACKS</p>
         <h2 id="mini-title">Nothing playing</h2>
         <p id="mini-artist">Add songs to start</p>
         <div

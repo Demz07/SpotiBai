@@ -4372,3 +4372,10 @@ svg.ui-icon { width: 20px; height: 20px; flex: none; fill: none; }
 @media (min-width: 1001px) {
   .lib-content.view-thumbs .art, .lib-content.view-thumbs .art-ph { width: 40px; height: 40px; border-radius: 3px; }
 }
+
+/* Save actions reveal without shifting rows. Keep them keyboard/touch accessible. */
+@media (hover: hover) and (pointer: fine) {
+  .tr .like-button { opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+  .tr:hover .like-button, .tr:focus-within .like-button, .tr .like-button:focus-visible { opacity: 1; pointer-events: auto; }
+}
+#liked-status[data-kind="success"] { color: #b3dcb9; }

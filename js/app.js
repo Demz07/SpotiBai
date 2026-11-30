@@ -503,7 +503,7 @@
       empty.className = "tt-empty";
       empty.textContent =
         state.queue.length === 0
-          ? "Your queue is empty — press Add songs or paste a YouTube link anywhere."
+          ? "No tracks yet — press Add songs or paste a YouTube link anywhere."
           : `No songs match "${q.toUpperCase()}"`;
       container.appendChild(empty);
       return;
@@ -603,7 +603,7 @@
 
     if (!state.queue.length) {
       now.innerHTML =
-        '<div class="rp-empty">Nothing in the queue yet.<br/>Paste a YouTube link to start.</div>';
+        '<div class="rp-empty">No tracks yet.<br/>Paste a YouTube link to start.</div>';
       $id("rp-next-title").hidden = true;
       return;
     }
@@ -795,7 +795,7 @@
     const clean = core.parseSavedQueue(JSON.stringify({ tracks }))?.tracks || [];
     if (!clean.length || !clean[index]) return;
     const missing = clean.filter((track) => !state.queue.some((t) => t.id === track.id));
-    if (state.queue.length + missing.length > 500) { flash("QUEUE FULL — REMOVE SOME SONGS FIRST"); return; }
+    if (state.queue.length + missing.length > 500) { flash("TRACK LIMIT REACHED — REMOVE SOME SONGS FIRST"); return; }
     // Keep the user's main queue and save only missing songs; playback traverses
     // this playlist snapshot in order until a queue song or Use full queue is chosen.
     state.queue.push(...missing);
@@ -1056,8 +1056,8 @@
     removalFocus = document.activeElement;
     $id("remove-dialog-title").textContent = targets.length === 1 ? "Remove song?" : `Remove ${targets.length} songs?`;
     $id("remove-dialog-description").textContent = targets.length === 1
-      ? `Remove “${displayCase(targets[0].title)}” from your queue? This cannot be undone.`
-      : `Remove these ${targets.length} songs from your queue? This cannot be undone. Songs added afterward will not be removed.`;
+      ? `Remove “${displayCase(targets[0].title)}” from your tracks? This cannot be undone.`
+      : `Remove these ${targets.length} songs from your tracks? This cannot be undone. Songs added afterward will not be removed.`;
     $id("remove-dialog-list").replaceChildren(...targets.slice(0, 5).map((track) => {
       const li = document.createElement("li");
       li.textContent = `${displayCase(track.title)} — ${displayCase(track.artist)}`;
@@ -1101,7 +1101,7 @@
       state.currentIndex = 0;
       stopPlayback();
       renderAll();
-      flash("QUEUE CLEARED");
+      flash("TRACKS CLEARED");
       return;
     }
     const survivorIndex = kept.indexOf(current);
@@ -1330,7 +1330,7 @@
   async function shareQueue() {
     if (sharingQueue) return;
     const ids = [...new Set(state.queue.map((track) => track.id).filter(core.isVideoId))];
-    if (!ids.length) { flash("QUEUE IS EMPTY"); return; }
+    if (!ids.length) { flash("NO TRACKS YET"); return; }
     const url = core.buildShareLink(playerBaseUrl(), ids);
     const count = Math.min(ids.length, core.MAX_SHARED_TRACKS);
     const label = `${count} SONG${count === 1 ? "" : "S"}${ids.length > count ? ` (FIRST ${count} OF ${ids.length})` : ""}`;
@@ -1527,7 +1527,7 @@
     renderRpQueue();
     updateMediaSession();
     $id("playback-notice-text").textContent = payload.reason === "background"
-      ? "Playback could not continue in the background. Your browser/OS may have suspended YouTube. Return here and tap Resume; your queue is kept."
+      ? "Playback could not continue in the background. Your browser/OS may have suspended YouTube. Return here and tap Resume; your tracks are kept."
       : "Your browser blocked playback. Tap Resume to continue this song. Background playback depends on your browser, OS and YouTube.";
     $id("playback-notice").hidden = false;
   }

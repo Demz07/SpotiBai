@@ -83,7 +83,7 @@ test("song options can create a playlist directly and never call the queue remov
   assert.equal(playlists.getAll()[0].tracks[0].id, track.id);
   assert.equal(removed, false);
   playlists.openSong(track, { remove: () => { removed = true; } });
-  click("Remove from queue");
+  click("Remove from tracks");
   assert.equal(removed, true);
   assert.equal(el("playlist-dialog").open, false);
 });

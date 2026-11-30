@@ -179,7 +179,7 @@
       b.dataset.playlistId = p.id; b.disabled = !missing.length; choices.append(b);
     });
     body.append(choices);
-    if (selected.length > 1) body.append(node("p", "Songs already in a playlist are skipped. Your queue stays unchanged.", "playlist-empty"));
+    if (selected.length > 1) body.append(node("p", "Songs already in a playlist are skipped. Your tracks stay unchanged.", "playlist-empty"));
     createForm(body, selected);
   }
   function confirmAction(title, description, action, back) {
@@ -190,10 +190,10 @@
   function openSong(track, options = {}) {
     const body = screen("Song options", `${App.displayCase(track.title)} — ${App.displayCase(track.artist)}`);
     body.append(button("Add to playlist", () => openPicker(track)));
-    if (options.remove) body.append(button("Remove from queue", () => { close(); options.remove(); }, "playlist-choice destructive"));
+    if (options.remove) body.append(button("Remove from tracks", () => { close(); options.remove(); }, "playlist-choice destructive"));
     if (options.playlistId) body.append(button("Remove from this playlist", () => {
       const id = options.playlistId;
-      confirmAction("Remove song?", "Only this playlist changes. The song stays in your queue and other playlists.", () => {
+      confirmAction("Remove song?", "Only this playlist changes. The song stays in your tracks and other playlists.", () => {
         if (commit(lists.map((p) => p.id === id ? { ...p, tracks: p.tracks.filter((t) => t.id !== track.id) } : p))) openPlaylist(id);
       }, () => openPlaylist(id));
     }, "playlist-choice destructive"));
@@ -208,7 +208,7 @@
     }
     const tools = node("div", undefined, "playlist-detail-tools");
     const play = button("Play playlist", () => { close(); App.playSavedPlaylist(copy(p.tracks), 0, p.name); }, "pill-btn primary"); play.disabled = !p.tracks.length;
-    tools.append(play, button("Delete playlist", () => confirmAction("Delete playlist?", `Delete “${p.name}”? Songs stay in your queue and other playlists.`, () => {
+    tools.append(play, button("Delete playlist", () => confirmAction("Delete playlist?", `Delete “${p.name}”? Songs stay in your tracks and other playlists.`, () => {
       if (commit(lists.filter((list) => list.id !== id))) { close(); App.flash("PLAYLIST DELETED"); }
     }, () => openPlaylist(id)), "pill-btn ghost"));
     body.append(tools);
