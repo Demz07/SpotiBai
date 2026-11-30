@@ -176,8 +176,13 @@ installs as a PWA.
   not falsely timestamped. Lyrics/source timing can still be missing or wrong;
   use the sync controls for video intros/outros. Perfect timing for every
   YouTube upload cannot be guaranteed.
-- **Album art** — official covers via iTunes/Deezer lookups with caching,
-  falling back to video thumbnails
+- **Album art** — matching song/artist covers via iTunes/Deezer, with cached
+  album names and recording durations when provided. Visible queue images warm
+  covers through a two-request lookup limit, prioritizing the current song.
+  Queue/playlist images retain video-thumbnail fallback; floating artwork uses
+  matched album covers only, or a neutral placeholder—not the YouTube image.
+  Catalog/metadata matching cannot guarantee the original release for every
+  unofficial upload, live performance, remix or cover.
 - **Share links** — the whole queue travels inside the URL (`#share=1…`), no
   server needed
 - **Extras** — Media Session metadata/controls, global paste handler,
@@ -260,12 +265,12 @@ The launcher detects browser APIs, not screen width or user-agent strings.
   service and cannot force an OS overlay on every phone or tablet.
 - Phone/tablet video PiP loads canvas-safe cover art with bounded retries. If a
   cover host blocks cross-origin image access, it tries the **wsrv.nl** image
-  resizer and the YouTube video thumbnail (also with a resizer fallback). This
+  resizer for the same matched album image, never the video thumbnail. This
   sends the public image URL to that service; availability depends on those hosts
   and the network. If all candidates fail, a music-note placeholder remains.
   Loaded images redraw immediately without waiting for the background interval;
   late artwork from another song or a closed window is ignored. **Square** shows
-  a larger thumbnail; **No cover** deliberately hides it.
+  a larger album cover; **Hidden** deliberately hides it.
 - Native video PiP on mobile/tablets renders a portrait or landscape canvas
   according to the saved launcher layout. Landscape places lyrics beside the
   cover/track information; portrait stacks them. Change layout in the source
@@ -387,3 +392,22 @@ registration. Actual Brave/Android/iOS OS-level installation needs a device chec
   successfully downloaded images.
 - Verification uses automated tests and Chromium fault simulations; physical
   Android Brave/Shields behavior still needs device testing.
+
+
+## Liked Songs, desktop rows and fullscreen
+
+- Use the circle **+** beside a song or in the now-playing bar to save a like;
+  a green check means it is liked. Click again to unlike. This never starts,
+  pauses or seeks music. Open **Liked Songs** from the desktop sidebar or the
+  Library button, play the collection/a chosen song, or remove likes there.
+- Likes are independent snapshots stored at `spotibai:likes` on this device,
+  limited to 500 songs. Queue removal does not remove likes. Storage failures
+  report an error without pretending to save. Clearing site data removes likes;
+  there is no account or cloud sync.
+- Desktop lists have compact cover/title/artist rows, album and recording-time
+  columns (a dash when unknown), like controls and song options. The footer has
+  circular cover art, compact central transport/progress and right-side tools.
+  Mobile retains wrapping now-playing labels and compact rows.
+- The footer **Fullscreen** button uses the browser Fullscreen API for the app.
+  Click again or use Escape to exit. It never changes playback; unsupported or
+  denied requests show a message. Browser/OS permissions still apply.

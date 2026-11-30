@@ -117,6 +117,7 @@
           </button>
         </div>
 
+        <button class="lib-nav-item" data-open-liked type="button"><span class="liked-symbol" aria-hidden="true">♥</span><span class="lib-nav-meta"><span class="lib-nav-title">Liked Songs</span><span class="lib-nav-sub" id="liked-count">0 songs</span></span></button>
         <div class="side-spacer"></div>
 
         <div class="side-footer">
@@ -448,7 +449,7 @@
             </div>
 
             <section class="user-playlists" aria-labelledby="playlist-library-title">
-              <div class="playlist-library-head"><h2 id="playlist-library-title">Your playlists</h2><div class="playlist-library-actions"><button id="playlist-create" class="pill-btn ghost compact" type="button">+ Create playlist</button></div></div>
+              <div class="playlist-library-head"><h2 id="playlist-library-title">Your playlists</h2><div class="playlist-library-actions"><button id="library-liked" class="pill-btn ghost compact" data-open-liked type="button">♥ Liked Songs</button><button id="playlist-create" class="pill-btn ghost compact" type="button">+ Create playlist</button></div></div>
               <div id="playlist-list" class="playlist-list"></div>
               <p id="playlist-playback" hidden><span id="playlist-playback-name"></span> <button id="playlist-playback-end" type="button">Use full queue</button></p>
             </section>
@@ -626,6 +627,7 @@
           <span class="np-title" id="np-title">SpotiBai</span>
           <span class="np-artist" id="np-artist">Add songs to start</span>
         </div>
+        <button id="np-like" class="like-button" type="button" aria-label="Like song" aria-pressed="false" disabled></button>
       </div>
 
       <div class="np-center">
@@ -718,6 +720,7 @@
       </div>
 
       <div class="np-right">
+        <button class="ctl-btn" id="ctl-fullscreen" type="button" aria-label="Enter fullscreen" title="Fullscreen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5v2H6v3zm11-5h5v5h-2V6h-3zM4 15h2v3h3v2H4zm14 0h2v5h-5v-2h3z"/></svg></button>
         <button
           class="ctl-btn pip-launch"
           id="ctl-pip"
@@ -993,6 +996,10 @@
       </div>
     </div>
 
+    <dialog id="liked-dialog" class="playlist-dialog" aria-labelledby="liked-title" aria-describedby="liked-description">
+      <header><h2 id="liked-title">Liked Songs</h2><button id="liked-close" class="icon-btn" type="button" aria-label="Close Liked Songs">✕</button></header>
+      <p id="liked-description"></p><button id="liked-play" class="pill-btn primary" type="button">Play liked songs</button><div id="liked-body"></div><p id="liked-status" role="status" aria-live="polite"></p>
+    </dialog>
     <dialog id="playlist-dialog" class="playlist-dialog" aria-labelledby="playlist-dialog-title" aria-describedby="playlist-description">
       <div id="playlist-dialog-art" aria-hidden="true"></div>
       <header><h2 id="playlist-dialog-title">Playlists</h2><button id="playlist-dialog-close" class="icon-btn" type="button" aria-label="Close playlist dialog">✕</button></header>
@@ -1228,6 +1235,7 @@
     <script src="js/visuals.js"></script>
     <script src="js/pip.js"></script>
     <script src="js/playlists.js"></script>
+    <script src="js/likes.js"></script>
     <script src="js/app.js"></script>
     <script src="js/player-loader.js"></script>
   </body>

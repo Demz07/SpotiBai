@@ -230,11 +230,12 @@
     if (id && id === previousId) artwork = previousArt;
     if (!id) return;
     const request = artworkRequest;
-    const thumb = SB.art.youtubeThumb(id, "hqdefault");
+    SB.art.refreshTrack?.(track, () => { if (context && artworkId === id) drawFrame(); });
     // <img> in Document PiP can show opaque images; a captured canvas cannot.
-    // Retry through a CORS-enabled image resizer, then the video's thumbnail.
+    // Retry only the matched album cover through a CORS-enabled image resizer.
+    // If unavailable, leave neutral artwork rather than using the video image.
     // Never remove crossOrigin to "fix" a failed image: that taints captureStream.
-    const candidates = [...new Set([official, thumb].filter(Boolean))].flatMap(
+    const candidates = [...new Set([official].filter(Boolean))].flatMap(
       (url) => [url, `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=512&h=512&fit=cover&output=jpg`],
     );
     let index = 0;

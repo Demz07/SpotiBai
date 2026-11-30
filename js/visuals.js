@@ -122,7 +122,8 @@
     const id = track ? track.id : null;
     if (id !== artId) {
       artId = id;
-      const img = image(track);
+      const img = SB.art.makeImg(track, "", "hqdefault", { officialOnly: true });
+      img.loading = "eager";
       img.id = "mini-art";
       el("mini-art").replaceWith(img);
     }

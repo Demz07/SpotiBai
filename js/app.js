@@ -230,7 +230,7 @@
     const head = document.createElement("div");
     head.className = "tt-head";
     head.innerHTML =
-      '<span class="idx-cell">#</span><span>Title</span><span>Artist</span><span></span>';
+      '<span class="idx-cell">#</span><span>Title</span><span class="album-heading">Album</span><span class="duration-heading">Time</span><span></span>';
     return head;
   }
 
@@ -306,9 +306,8 @@
     ph.innerHTML = SVG_NOTE;
     // If even the thumbnail fails, show the note placeholder instead.
     ph.hidden = !!track.id;
-    art.addEventListener("error", () => {
-      ph.hidden = false;
-    });
+    art.addEventListener("error", () => { ph.hidden = false; });
+    art.addEventListener("load", () => { ph.hidden = true; });
     titleCell.append(art, ph);
 
     const text = document.createElement("div");
@@ -327,6 +326,13 @@
     artistCell.className = "artist-cell";
     setHighlightedText(artistCell, displayCase(track.artist || ""), query);
 
+    const details = SB.art.metadataFor?.(track.id) || {};
+    artistCell.classList.add("album-cell");
+    artistCell.dataset.albumId = track.id;
+    artistCell.textContent = details.album || "—";
+    const duration = document.createElement("span");
+    duration.className = "duration-cell"; duration.dataset.durationId = track.id;
+    duration.textContent = details.duration ? shortTime(details.duration) : "—";
     /* actions */
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -337,9 +343,10 @@
       warn.title = "This song can't play — click the row to retry";
       actions.appendChild(warn);
     }
+    if (SB.likes) actions.appendChild(SB.likes.makeButton(track));
     actions.appendChild(songMenuButton(track));
 
-    row.append(idxCell, titleCell, artistCell, actions);
+    row.append(idxCell, titleCell, artistCell, duration, actions);
     return row;
   }
 
@@ -541,6 +548,7 @@
     $id("hero-shuffle").classList.toggle("on", state.isShuffle);
     $id("lib-shuffle").classList.toggle("on", state.isShuffle);
 
+    SB.likes?.renderCurrent();
     SB.visuals.renderPlayer();
     document.body.classList.toggle("is-paused", !state.isPlaying);
     document.body.classList.toggle("is-playing", state.isPlaying);
@@ -1552,6 +1560,26 @@
   }
 
   function wire() {
+    const fullscreen = $id("ctl-fullscreen");
+    const syncFullscreen = () => {
+      const active = !!document.fullscreenElement;
+      fullscreen.setAttribute("aria-pressed", String(active));
+      fullscreen.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+      fullscreen.title = active ? "Exit fullscreen" : "Fullscreen";
+    };
+    fullscreen.onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+        else { flash("FULLSCREEN IS NOT AVAILABLE IN THIS BROWSER"); return; }
+        syncFullscreen();
+      } catch (e) { flash("BROWSER COULD NOT OPEN FULLSCREEN"); }
+    };
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    root.addEventListener("spotibai:art", () => {
+      document.querySelectorAll("[data-album-id]").forEach(el => el.textContent = SB.art.metadataFor?.(el.dataset.albumId)?.album || "—");
+      document.querySelectorAll("[data-duration-id]").forEach(el => { const d = SB.art.metadataFor?.(el.dataset.durationId)?.duration; el.textContent = d ? shortTime(d) : "—"; });
+    });
     $id("playback-resume").onclick = () => SB.engine.play();
     $id("playback-notice-dismiss").onclick = () => { $id("playback-notice").hidden = true; };
     /* navigation (sidebar + mobile bottom tabs) */
@@ -1720,7 +1748,7 @@
 
     /* global paste (pocket-mp3-player behavior) */
     document.addEventListener("paste", (e) => {
-      if ($id("remove-dialog").open || $id("playlist-dialog").open) return;
+      if ($id("remove-dialog").open || $id("playlist-dialog").open || $id("liked-dialog").open) return;
       const activeTag = document.activeElement
         ? document.activeElement.tagName
         : "";
@@ -1736,7 +1764,7 @@
 
     /* keyboard shortcuts */
     document.addEventListener("keydown", (e) => {
-      if ($id("remove-dialog").open || $id("playlist-dialog").open) return;
+      if ($id("remove-dialog").open || $id("playlist-dialog").open || $id("liked-dialog").open) return;
       const tag = document.activeElement ? document.activeElement.tagName : "";
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (e.key === "Escape" && !$id("add-modal").hidden) {
@@ -1816,6 +1844,7 @@
     SB.visuals.init(App);
     SB.pip.init(App);
     SB.playlists?.init(App);
+    SB.likes?.init(App);
     wire();
     setupMediaSessionHandlers();
     // Other floating panels follow the real height of wrapping mobile metadata.
