@@ -11,6 +11,7 @@
   const clean = list => root.PlayerCore.parseSavedQueue(JSON.stringify({ tracks: list }))?.tracks || [];
   const has = id => tracks.some(t => t.id === id);
   function paint(button, track) {
+    button._likeTrack = track;
     const liked = has(track?.id);
     button.disabled = !track;
     button.dataset.likeId = track?.id || "";
@@ -22,7 +23,7 @@
   }
   function sync() {
     document.querySelectorAll("[data-like-id]").forEach(button => {
-      const track = tracks.find(t => t.id === button.dataset.likeId) || App.state.queue.find(t => t.id === button.dataset.likeId);
+      const track = tracks.find(t => t.id === button.dataset.likeId) || App.state.queue.find(t => t.id === button.dataset.likeId) || button._likeTrack;
       if (track) paint(button, track);
     });
     const count = el("liked-count");

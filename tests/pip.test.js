@@ -630,6 +630,7 @@ test("desktop PiP requests the selected orientation, has small branding and swit
   assert.equal(requestedSizes[0].width, 500);
   assert.equal(requestedSizes[0].height, 300);
   const doc = windows[0].document;
+  assert.equal(doc.title, "SpotiBai");
   const original = doc.getElementById("mini-player");
   assert.equal(original.dataset.layout, "landscape");
   assert.ok(doc.querySelector(".mini-brand-logo circle"));

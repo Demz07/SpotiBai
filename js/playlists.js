@@ -5,7 +5,7 @@
   const KEY = "spotibai:playlists";
   const el = (id) => document.getElementById(id);
   const dots = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
-  let App, lists = [], focusReturn = null;
+  let App, lists = [], focusReturn = null, detailId = null;
   const nameFor = (name) => typeof name === "string" ? name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
   const tracksFor = (tracks) => root.PlayerCore.parseSavedQueue(JSON.stringify({ tracks: Array.isArray(tracks) ? tracks.slice(0, 500) : [] }))?.tracks || [];
   const songCount = (n) => `${n} song${n === 1 ? "" : "s"}`;
@@ -47,6 +47,7 @@
     for (const cover of covers) {
       if (!cover.stage.isConnected) { covers.delete(cover); continue; }
       if (cover.kind === "card" && (App.state?.view !== "library" || el("playlist-dialog").open)) continue;
+      if (cover.kind === "header" && App.state?.view !== `playlist:${detailId}`) continue;
       if (cover.kind === "card") {
         const rect = cover.stage.getBoundingClientRect();
         const bounds = el("playlist-list").getBoundingClientRect();
@@ -77,8 +78,7 @@
     if (!document.hidden && !motion?.matches && covers.size) coverTimer = root.setInterval(rotateCovers, 4500);
   }
   function clearDetailArt() {
-    el("playlist-dialog-art").replaceChildren();
-    el("playlist-dialog").classList.remove("has-playlist-art");
+    el("playlist-page-art").replaceChildren();
     for (const cover of covers) if (cover.kind === "header") { ++cover.request; covers.delete(cover); }
   }
   function load() {
@@ -98,6 +98,7 @@
     catch (e) { status("Could not save playlists on this device. Free some storage and try again."); return false; }
     lists = next;
     render();
+    if (detailId && App.state?.view === `playlist:${detailId}` && lists.some(p => p.id === detailId)) renderDetail(detailId);
     return true;
   }
   function node(tag, text, cls) {
@@ -112,14 +113,15 @@
   function status(text) { el("playlist-status").textContent = text; }
   function close() {
     const d = el("playlist-dialog");
-    clearDetailArt(); syncCoverTimer();
+    syncCoverTimer();
     if (d.open) { if (typeof d.close === "function") d.close(); else d.removeAttribute("open"); }
-    const target = focusReturn?.isConnected ? focusReturn : el("playlist-create");
+    const fallback = App.state?.view === `playlist:${detailId}` ? el("playlist-page-title") : el("playlist-create");
+    const target = focusReturn?.isConnected && !focusReturn.closest("[inert]") ? focusReturn : fallback;
     target?.focus({ preventScroll: true });
   }
   function screen(title, description = "") {
     const d = el("playlist-dialog");
-    clearDetailArt(); syncCoverTimer();
+    syncCoverTimer();
     d.scrollTop = 0;
     if (!d.open) focusReturn = document.activeElement;
     el("playlist-dialog-title").textContent = title;
@@ -199,33 +201,74 @@
     }, "playlist-choice destructive"));
   }
   function openPlaylist(id) {
-    const p = lists.find((list) => list.id === id); if (!p) return;
-    const body = screen(p.name, `${songCount(p.tracks.length)} · Saved on this device`);
-    if (p.tracks.length) {
-      el("playlist-dialog-art").append(artwork(p.tracks, "header"));
-      el("playlist-dialog").classList.add("has-playlist-art");
-      syncCoverTimer();
-    }
-    const tools = node("div", undefined, "playlist-detail-tools");
-    const play = button("Play playlist", () => { close(); App.playSavedPlaylist(copy(p.tracks), 0, p.name); }, "pill-btn primary"); play.disabled = !p.tracks.length;
-    tools.append(play, button("Delete playlist", () => confirmAction("Delete playlist?", `Delete “${p.name}”? Songs stay in your tracks and other playlists.`, () => {
-      if (commit(lists.filter((list) => list.id !== id))) { close(); App.flash("PLAYLIST DELETED"); }
-    }, () => openPlaylist(id)), "pill-btn ghost"));
-    body.append(tools);
+    if (!lists.some(list => list.id === id)) return;
+    if (el("playlist-dialog").open) close();
+    App.showView(`playlist:${id}`);
+  }
+  const playIcon = playing => playing
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 13 8-13 8z"/></svg>';
+  function syncPlayback() {
+    const p = lists.find(list => list.id === detailId); if (!p) return;
+    const active = App.isSavedPlaylistActive?.(p.tracks);
+    const playing = active && App.state.isPlaying;
+    const play = el("playlist-page-play");
+    play.innerHTML = playIcon(playing);
+    play.setAttribute("aria-label", playing ? "Pause playlist" : "Play playlist");
+    el("playlist-page-shuffle").setAttribute("aria-pressed", String(!!active && App.state.isShuffle));
+    const current = App.state.queue?.[App.state.currentIndex]?.id;
+    el("playlist-page-tracks").querySelectorAll("[data-playlist-track]").forEach(row => {
+      const selected = active && row.dataset.playlistTrack === current;
+      row.classList.toggle("is-current", !!selected);
+      const b = row.querySelector(".playlist-track-play");
+      b.setAttribute("aria-label", `${selected && playing ? "Pause" : "Play"} ${row.dataset.title}`);
+      b.innerHTML = `<span class="playlist-track-number">${row.dataset.number}</span>${playIcon(selected && playing)}`;
+      const song = row.querySelector(".playlist-track-song");
+      song.setAttribute("aria-label", `${selected && playing ? "Pause" : "Play"} ${row.dataset.title} by ${row.querySelector(".playlist-song-artist").textContent}`);
+      if (selected) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    });
+  }
+  function renderDetail(id) {
+    const p = lists.find(list => list.id === id); if (!p) return;
+    detailId = id;
+    clearDetailArt();
+    if (p.tracks.length) el("playlist-page-art").append(artwork(p.tracks, "header"));
+    el("playlist-page-title").textContent = p.name;
+    el("playlist-page-description").textContent = `${songCount(p.tracks.length)} · Saved on this device`;
+    el("playlist-page-artists").textContent = [...new Set(p.tracks.map(t => App.displayCase(t.artist)).filter(Boolean))].slice(0, 3).join(", ");
+    el("playlist-page-back").onclick = () => App.showView("library");
+    const start = (index, shuffle) => App.playSavedPlaylist(copy(p.tracks), index, p.name, { keepView: true, ...(typeof shuffle === "boolean" ? { shuffle } : {}) });
+    const play = el("playlist-page-play"); play.disabled = !p.tracks.length;
+    play.onclick = () => { if (App.isSavedPlaylistActive?.(p.tracks)) App.togglePlay(); else start(0, false); };
+    const shuffle = el("playlist-page-shuffle"); shuffle.disabled = !p.tracks.length;
+    shuffle.onclick = () => { if (App.isSavedPlaylistActive?.(p.tracks)) App.toggleShuffle(); else start(Math.floor(Math.random() * p.tracks.length), true); };
+    el("playlist-page-delete").onclick = () => confirmAction("Delete playlist?", `Delete “${p.name}”? Songs stay in your tracks and other playlists.`, () => {
+      if (commit(lists.filter(list => list.id !== id))) { close(); detailId = null; clearDetailArt(); App.showView("library"); App.flash("PLAYLIST DELETED"); }
+    }, () => openPlaylist(id));
+    const body = el("playlist-page-tracks"); body.replaceChildren();
     if (!p.tracks.length) body.append(node("p", "This playlist is empty. Use a song’s three-dot button to add it here.", "playlist-empty"));
     p.tracks.forEach((track, index) => {
-      const row = node("div", undefined, "playlist-song");
-      const playSong = button("", () => { close(); App.playSavedPlaylist(copy(p.tracks), index, p.name); }, "playlist-song-play");
-      const art = node("span", undefined, "playlist-song-art");
-      art.setAttribute("aria-hidden", "true");
+      const row = node("div", undefined, "playlist-track"); row.dataset.playlistTrack = track.id; row.dataset.number = index + 1; row.dataset.title = App.displayCase(track.title);
+      const playSong = button("", () => {
+        const current = App.state.queue?.[App.state.currentIndex];
+        if (App.isSavedPlaylistActive?.(p.tracks) && current?.id === track.id) App.togglePlay(); else start(index);
+      }, "playlist-track-play");
+      const song = button("", () => playSong.click(), "playlist-track-song");
+      const art = node("span", undefined, "playlist-song-art"); art.setAttribute("aria-hidden", "true");
       art.append(node("span", "♫", "playlist-art-placeholder"), coverImage(track));
       const meta = node("span", undefined, "playlist-song-meta");
       meta.append(node("span", App.displayCase(track.title), "playlist-song-title"), node("span", App.displayCase(track.artist), "playlist-song-artist"));
-      playSong.append(art, meta);
+      song.append(art, meta); song.setAttribute("aria-label", `Play ${App.displayCase(track.title)} by ${App.displayCase(track.artist)}`);
+      const details = SB.art?.metadataFor?.(track.id) || {};
+      const album = node("span", details.album || "—", "playlist-track-album"); album.dataset.albumId = track.id;
+      const duration = node("span", details.duration ? root.PlayerCore.formatTime(details.duration) : "—", "playlist-track-time"); duration.dataset.durationId = track.id;
+      const actions = node("div", undefined, "playlist-track-actions");
+      if (SB.likes) actions.append(SB.likes.makeButton(track));
       const more = button("", () => openSong(track, { playlistId: id }), "icon-btn song-more");
       more.innerHTML = dots; more.setAttribute("aria-label", `Options for ${App.displayCase(track.title)}`); more.setAttribute("aria-haspopup", "dialog");
-      row.append(playSong, more); body.append(row);
+      actions.append(more); row.append(playSong, song, album, duration, actions); body.append(row);
     });
+    syncPlayback(); syncCoverTimer();
   }
   function render() {
     const container = el("playlist-list"); if (!container) return;
@@ -251,5 +294,5 @@
     el("playlist-dialog").addEventListener("click", (e) => { if (e.target === el("playlist-dialog")) close(); });
     el("playlist-dialog").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } });
   }
-  SB.playlists = { init, openSong, openPicker, getAll: () => copy(lists) };
+  SB.playlists = { init, openSong, openPicker, openPlaylist, renderDetail, syncPlayback, hasPlaylist: id => lists.some(p => p.id === id), getAll: () => copy(lists) };
 })(globalThis);
