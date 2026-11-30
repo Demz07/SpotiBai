@@ -805,3 +805,70 @@ test("Add songs keyboard controls cannot trigger playback shortcuts, but Escape 
   summary.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
   assert.equal(el('add-modal').hidden,true);assert.equal(canceled,1);
 });
+
+async function savedPlaylistPage(t) {
+  const s = await setup(t);
+  s.w.localStorage.setItem('spotibai:playlists', JSON.stringify({v:1,playlists:[
+    {id:'mix',name:'Saved Mix',tracks:[tracks[0],tracks[2]]},
+    {id:'second',name:'Second Mix',tracks:[tracks[1]]}
+  ]}));
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/playlists.js'),'utf8'),s.context);
+  s.w.SB.playlists.init(s.App);
+  return s;
+}
+
+test('saved playlist opens as a full content route, preserves playback and restores independent page scroll/history', async t => {
+  const {w,App,engine,el} = await savedPlaylistPage(t);
+  App.showView('library');el('views').scrollTop=123;App.playTrack(1);engine.time=37;
+  const before={seq:engine.seq,time:engine.time,index:App.state.currentIndex};
+  w.SB.playlists.openPlaylist('mix');
+  assert.equal(App.state.view,'playlist:mix');assert.equal(el('view-playlist').classList.contains('active'),true);
+  assert.equal(el('view-playlist').inert,false);assert.equal(el('view-library').inert,true);
+  assert.equal(el('playlist-dialog').open,false);assert.equal(el('playlist-page-title').textContent,'Saved Mix');
+  assert.equal(el('playlist-page-tracks').children.length,2);
+  assert.deepEqual({seq:engine.seq,time:engine.time,index:App.state.currentIndex},before);
+  el('views').scrollTop=86;el('nav-back').click();
+  assert.equal(App.state.view,'library');assert.equal(el('views').scrollTop,123);
+  el('nav-fwd').click();assert.equal(App.state.view,'playlist:mix');assert.equal(el('views').scrollTop,86);
+  App.showView('playlist:second');assert.equal(el('playlist-page-title').textContent,'Second Mix');
+  assert.equal(el('views').scrollTop,0);el('views').scrollTop=45;
+  el('nav-back').click();assert.equal(el('playlist-page-title').textContent,'Saved Mix');assert.equal(el('views').scrollTop,86);
+});
+
+test('playlist page transport keeps the page open, traverses only saved tracks and syncs pause/shuffle/current row', async t => {
+  const {w,App,el} = await savedPlaylistPage(t);
+  w.SB.playlists.openPlaylist('mix');el('playlist-page-play').click();
+  assert.equal(App.state.view,'playlist:mix');assert.deepEqual(Array.from(App.getPlaybackIndices()),[0,2]);
+  assert.equal(el('playlist-page-play').getAttribute('aria-label'),'Pause playlist');
+  assert.equal(el('playlist-page-tracks').querySelector('.is-current').dataset.playlistTrack,tracks[0].id);
+  el('playlist-page-play').click();assert.equal(App.state.isPlaying,false);assert.equal(el('playlist-page-play').getAttribute('aria-label'),'Play playlist');
+  el('playlist-page-shuffle').click();assert.equal(App.state.isShuffle,true);assert.equal(el('playlist-page-shuffle').getAttribute('aria-pressed'),'true');
+  el('playlist-page-tracks').children[1].querySelector('.playlist-track-song').click();
+  assert.equal(App.state.currentIndex,2);assert.equal(App.state.view,'playlist:mix');
+  assert.equal(el('playlist-page-tracks').children[1].querySelector('.playlist-track-play').getAttribute('aria-current'),'true');
+});
+
+test('deleting a playlist confirms, keeps collection/playback intact and tolerates a stale history entry', async t => {
+  const {w,App,engine,el} = await savedPlaylistPage(t);
+  App.playTrack(1);engine.time=32;w.SB.playlists.openPlaylist('mix');
+  const before=JSON.stringify(App.state.queue), seq=engine.seq;
+  el('playlist-page-delete').click();assert.equal(el('playlist-dialog').open,true);
+  [...el('playlist-body').querySelectorAll('button')].find(b=>b.textContent==='Remove').click();
+  assert.equal(App.state.view,'library');assert.equal(el('playlist-dialog').open,false);
+  assert.equal(JSON.stringify(App.state.queue),before);assert.equal(engine.seq,seq);assert.equal(engine.time,32);
+  assert.doesNotThrow(()=>el('nav-back').click());assert.equal(App.state.view,'library');
+  assert.equal(w.SB.playlists.hasPlaylist('mix'),false);assert.equal(w.SB.playlists.hasPlaylist('second'),true);
+});
+
+test('rapid deferred playlist transitions never render a stale playlist or steal focus from the final route',async t=>{
+  const {w,App,el}=await savedPlaylistPage(t);
+  App.showView('playlist:mix');el('views').scrollTop=73;App.showView('library');
+  const callbacks=[],finishes=[];
+  w.matchMedia=()=>({matches:false});
+  w.document.startViewTransition=apply=>{callbacks.push(apply);let finish;const finished=new Promise(r=>finish=r);finishes.push(finish);return {finished,skipTransition(){},ready:Promise.resolve()}};
+  App.showView('playlist:second');App.showView('home');
+  callbacks.reverse().forEach(apply=>apply());finishes.forEach(f=>f());await sleep(40);
+  assert.equal(el('view-home').classList.contains('active'),true);assert.equal(el('view-playlist').inert,true);
+  assert.equal(el('playlist-page-title').textContent,'Saved Mix');assert.notEqual(w.document.activeElement,el('playlist-page-title'));
+  w.matchMedia=()=>({matches:true});App.showView('playlist:mix');assert.equal(el('views').scrollTop,73);
+});

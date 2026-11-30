@@ -24,13 +24,18 @@ function setup(t, raw, options = {}) {
   const motion = { matches: !!options.reduced, addEventListener(type, fn) { this.changed = fn; } };
   w.matchMedia = () => motion;
   const played = [], flashes = [];
-  const App = { state: { view: "library" }, displayCase: s => String(s || ""), flash: s => flashes.push(s), playSavedPlaylist: (...args) => played.push(args) };
+  const App = { state: { view: "library", queue: [] }, displayCase: s => String(s || ""), flash: s => flashes.push(s), playSavedPlaylist: (...args) => played.push(args) };
   vm.runInContext(source, dom.getInternalVMContext());
   const playlists = w.SB.playlists;
+  App.showView = name => {
+    App.state.view = name;
+    if (name.startsWith("playlist:")) playlists.renderDetail(name.slice(9));
+    for (const view of w.document.querySelectorAll('.view')) view.inert = view.id !== (name.startsWith("playlist:") ? "view-playlist" : `view-${name}`);
+  };
   playlists.init(App);
   const el = id => w.document.getElementById(id);
   const click = text => {
-    const button = [...el("playlist-body").querySelectorAll("button")].find(b => b.textContent === text);
+    const button = [...w.document.querySelectorAll("#playlist-body button, #view-playlist button")].find(b => b.textContent === text || b.getAttribute("aria-label") === text);
     assert.ok(button, `button exists: ${text}`); button.click();
   };
   function create(name, song) {
@@ -193,15 +198,16 @@ test("saved playlist detail has separate full title/artist, each song thumbnail,
   const { create, playlists, open, el, click } = setup(t);
   create("Artwork playlist", track);
   open(playlists.getAll()[0].id);
-  assert.ok(el("playlist-dialog").classList.contains("has-playlist-art"));
-  assert.equal(el("playlist-dialog-art").querySelector("img").dataset.trackId, track.id);
-  const row = el("playlist-body").querySelector(".playlist-song");
+  assert.equal(el("playlist-dialog").open, false);
+  assert.equal(el("playlist-page-title").textContent, "Artwork playlist");
+  assert.equal(el("playlist-page-art").querySelector("img").dataset.trackId, track.id);
+  const row = el("playlist-page-tracks").querySelector(".playlist-track");
   assert.equal(row.querySelector(".playlist-song-title").textContent, track.title);
   assert.equal(row.querySelector(".playlist-song-artist").textContent, track.artist);
   assert.equal(row.querySelector("img").dataset.trackId, track.id);
   click("Delete playlist");
-  assert.equal(el("playlist-dialog-art").children.length, 0, "song/confirmation screens never retain a stale hero");
-  assert.equal(el("playlist-dialog").classList.contains("has-playlist-art"), false);
+  assert.equal(el("playlist-dialog").open, true, "only the confirmation uses a modal");
+  assert.equal(el("playlist-page-art").children.length, 1, "page retains its banner behind the confirmation");
 });
 
 test("cover rotation respects reduced motion, hidden tabs, off-route cards and stale image callbacks", t => {
@@ -317,4 +323,18 @@ test("empty/invalid batch does not open picker and cancelling a batch does not s
   el("playlist-dialog").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   assert.equal(playlists.getAll().length, 0);
   assert.equal(el("playlist-dialog").open, false);
+});
+
+test('empty playlist detail disables transport, keeps delete available and shows a useful empty state', t => {
+  const {create,playlists,open,el}=setup(t);create('Empty');open(playlists.getAll()[0].id);
+  assert.equal(el('playlist-dialog').open,false);assert.equal(el('playlist-page-play').disabled,true);
+  assert.equal(el('playlist-page-shuffle').disabled,true);assert.equal(el('playlist-page-delete').disabled,false);
+  assert.match(el('playlist-page-tracks').textContent,/empty/);assert.equal(el('playlist-page-art').children.length,0);
+});
+
+test('edits from the picker refresh an already-open playlist page without reopening the detail modal',t=>{
+  const {create,playlists,open,el}=setup(t);create('Refresh',track);const id=playlists.getAll()[0].id;open(id);
+  playlists.openPicker(other);el('playlist-body').querySelector(`[data-playlist-id="${id}"]`).click();
+  assert.equal(el('playlist-page-tracks').children.length,2);assert.match(el('playlist-page-description').textContent,/2 songs/);
+  assert.equal(el('playlist-dialog').open,false);
 });

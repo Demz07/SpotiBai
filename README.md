@@ -485,3 +485,29 @@ Verification includes mocked Spotify API/OAuth tests, parser/security/cancellati
 regressions and real Chromium integration using simulated provider responses.
 A live Spotify account/developer app is needed for an actual upstream sign-in;
 that is not covered by the automated checks.
+
+### Full-page saved playlists and floating-window naming
+
+Saved playlist cards now open a dedicated **content page**, not the narrow
+playlist detail modal. On desktop the sidebar, top search, now-playing/lyrics
+panel and footer stay usable and undimmed. The page has a large cover banner,
+playlist title, artists, saved-song count, play/pause and shuffle controls, and
+compact thumbnail/title/artist rows with album/time where available. On phones,
+the same page uses a smaller responsive banner and simplified columns; touch
+save and song-option buttons stay accessible. Back to Library and desktop
+back/forward navigation restore each page's scroll position. Navigation keeps
+the existing content-only crossfade and reduced-motion behavior.
+
+Opening a playlist does not start or replace playback. Starting a saved playlist
+keeps its page open and traverses that saved snapshot; pause/shuffle/current-row
+state stays in sync with the footer controls. Likes do not start playback.
+Create/add/song-option/confirmation tasks remain small accessible dialogs; only
+the old playlist-detail popup has been replaced. Playlist removal/deletion still
+requires confirmation and does not delete songs from Your Tracks or other lists.
+Existing local playlist storage, snapshots and share compatibility are unchanged.
+
+The floating **document title is exactly SpotiBai**, matching its in-window
+branding and the main tab. The native Document Picture-in-Picture toolbar's
+`demz07.github.io` origin/security label belongs to the browser, not the app; web
+code cannot rename, spoof or hide it. A custom domain can change the hostname
+shown there but cannot turn that security field into arbitrary app-name text.

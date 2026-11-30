@@ -171,7 +171,9 @@
       once: true,
     });
     const doc = win.document;
-    doc.title = "SpotiBai • Floating player";
+    // The app controls this document title, not the browser's origin/security
+    // label (e.g. demz07.github.io) in the native PiP toolbar.
+    doc.title = "SpotiBai";
     doc.documentElement.classList.add("pip-document");
     const base = doc.createElement("base");
     base.href = document.baseURI;

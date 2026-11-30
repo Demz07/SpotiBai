@@ -79,3 +79,12 @@ test('like/unlike success notifications happen only after persistence and are re
  assert.equal(el('liked-status').dataset.kind,'error');
  assert.equal(likes.has(other.id),false);
 });
+
+test('like buttons for saved playlist tracks not in the playback collection correctly repaint after unlike',t=>{
+ const {w,likes,App}=setup(t);
+ const track={id:'fJ9rUzIMcZQ',title:'Saved only',artist:'Artist'};
+ assert.equal(App.state.queue.some(t=>t.id===track.id),false);
+ const b=likes.makeButton(track);w.document.body.append(b);
+ b.click();assert.equal(b.getAttribute('aria-pressed'),'true');
+ b.click();assert.equal(b.getAttribute('aria-pressed'),'false');assert.equal(likes.has(track.id),false);
+});

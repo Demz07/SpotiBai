@@ -515,6 +515,7 @@
   }
 
   function renderNowPlaying() {
+    SB.playlists?.syncPlayback?.();
     const track = state.queue[state.currentIndex];
     const has = !!track && state.queue.length > 0;
 
@@ -791,7 +792,12 @@
     $id("playlist-playback").hidden = true;
   }
 
-  function playSavedPlaylist(tracks, index, name) {
+  function isSavedPlaylistActive(tracks) {
+    return !!playlistPlaybackIds && tracks.length === playlistPlaybackIds.length &&
+      tracks.every((track, i) => track.id === playlistPlaybackIds[i]);
+  }
+
+  function playSavedPlaylist(tracks, index, name, options = {}) {
     const clean = core.parseSavedQueue(JSON.stringify({ tracks }))?.tracks || [];
     if (!clean.length || !clean[index]) return;
     const missing = clean.filter((track) => !state.queue.some((t) => t.id === track.id));
@@ -799,7 +805,8 @@
     // Keep the user's main queue and save only missing songs; playback traverses
     // this playlist snapshot in order until a queue song or Use full queue is chosen.
     state.queue.push(...missing);
-    showView("library");
+    if (!options.keepView) showView("library");
+    if (typeof options.shuffle === "boolean") state.isShuffle = options.shuffle;
     playlistPlaybackIds = clean.map((track) => track.id);
     playlistShuffleBag = []; playlistPlayHistory = [];
     $id("playlist-playback").hidden = false;
@@ -1123,13 +1130,16 @@
      ============================================================ */
   function showView(name, opts) {
     opts = opts || {};
-    if (!["home", "search", "library"].includes(name)) return;
+    if (typeof name !== "string") return;
+    if (name.startsWith("playlist:") && !SB.playlists?.hasPlaylist(name.slice(9))) name = "library";
+    const isPlaylist = name.startsWith("playlist:");
+    if (!isPlaylist && !["home", "search", "library"].includes(name)) return;
     const box = $id("views");
     const outgoing = box.querySelector(".view.active");
-    const incoming = $id(`view-${name}`);
+    const incoming = $id(isPlaylist ? "view-playlist" : `view-${name}`);
     const sameView = outgoing === incoming;
     const oldScroll = box.scrollTop;
-    if (outgoing) routeScroll.set(outgoing.id, oldScroll);
+    if (outgoing) routeScroll.set(outgoing.dataset.routeKey || outgoing.id, oldScroll);
     const token = ++vtToken;
     clearTimeout(routeFocusTimer);
     // Clean up the previous fallback immediately, then invalidate any delayed
@@ -1145,17 +1155,22 @@
       applied = true;
       renderSearch();
       renderRpQueue();
+      if (isPlaylist) SB.playlists.renderDetail(name.slice(9));
+      incoming.dataset.routeKey = isPlaylist ? name : incoming.id;
       document.querySelectorAll(".view").forEach(v => {
         const active = v === incoming;
         v.classList.toggle("active", active);
         v.inert = !active;
         v.setAttribute("aria-hidden", String(!active));
       });
-      document.querySelectorAll(".nav-item, .bn-item[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+      document.querySelectorAll(".nav-item, .bn-item[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === (isPlaylist ? "library" : name)));
       $id("lib-nav-queue").classList.toggle("active", name === "library");
       // Restore before the new snapshot, never via a later smooth scroll/RAF.
-      box.scrollTo?.({ top: routeScroll.get(incoming.id) || 0, behavior: "instant" });
-      if (!box.scrollTo) box.scrollTop = routeScroll.get(incoming.id) || 0;
+      box.scrollTo?.({ top: routeScroll.get(isPlaylist ? name : incoming.id) || 0, behavior: "instant" });
+      if (!box.scrollTo) box.scrollTop = routeScroll.get(isPlaylist ? name : incoming.id) || 0;
+      if (isPlaylist) routeFocusTimer = setTimeout(() => {
+        if (token === vtToken && incoming.classList.contains("active")) $id("playlist-page-title").focus({ preventScroll: true });
+      }, 30);
       if (name === "search") routeFocusTimer = setTimeout(() => {
         if (token === vtToken && incoming.classList.contains("active")) $id("global-search").focus({ preventScroll: true });
       }, 30);
@@ -1914,6 +1929,9 @@
   const App = {
     state,
     playSavedPlaylist,
+    isSavedPlaylistActive,
+    toggleShuffle,
+    showView,
     renderAll,
     playTrack,
     getPlaybackIndices,
