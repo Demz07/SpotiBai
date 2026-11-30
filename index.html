@@ -913,6 +913,44 @@
             aria-busy="false"
           ></ul>
         </section>
+        <details class="spotify-import" id="sp-section">
+          <summary>Import Spotify playlist or song list</summary>
+          <p class="song-search-note">Find YouTube versions, review them, then add only the matches you choose. No Spotify audio is played. Up to 100 songs per batch.</p>
+          <label for="sp-url">Spotify playlist link</label>
+          <input id="sp-url" type="url" maxlength="500" placeholder="https://open.spotify.com/playlist/…" autocomplete="off">
+          <div class="spotify-actions">
+            <button id="sp-connect" class="pill-btn ghost" type="button">Connect Spotify</button>
+            <button id="sp-disconnect" class="pill-btn ghost" type="button" hidden>Disconnect</button>
+            <button id="sp-load" class="pill-btn primary" type="button">Load playlist</button>
+          </div>
+          <p class="song-search-note">A link alone does not grant access. Spotify may block public, curated or personalized playlists. New development apps can read only playlists you own or collaborate on. Use a pasted list/CSV if access is denied.</p>
+          <details id="sp-setup">
+            <summary>Spotify connection setup (optional)</summary>
+            <p class="song-search-note">This static app has no shared Spotify client configured. To connect, create a Web API app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard ↗</a>. Spotify development access may require Premium and authorized test users. Register this exact redirect URI:</p>
+            <code id="sp-redirect"></code>
+            <label for="sp-client">Public Spotify Client ID — never a client secret</label>
+            <input id="sp-client" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Your app’s 32-character Client ID">
+            <p class="song-search-note">Sign-in opens a popup so music keeps playing. Tokens stay in this tab’s memory only; reconnect after a reload. We never request a client secret. Pasted lists work without Spotify sign-in.</p>
+          </details>
+          <label for="sp-text">Or paste songs / CSV — no Spotify setup needed</label>
+          <textarea id="sp-text" class="bulk-input" rows="4" maxlength="262144" placeholder="Song title — Artist&#10;Another title — Another artist"></textarea>
+          <p class="song-search-note">One Title — Artist per line, or CSV/TSV with title and artist headers (including Track Name and Artist Name(s)). Matching sends titles and artists to the same public YouTube search/proxy services used above. Review carefully: covers, remixes and live versions may appear.</p>
+          <div class="spotify-actions">
+            <button id="sp-parse" class="pill-btn ghost" type="button">Review song list</button>
+            <label class="spotify-file">Choose CSV / TXT<input id="sp-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values"></label>
+          </div>
+          <div id="sp-review-panel" hidden>
+            <div class="spotify-actions"><button id="sp-find" class="pill-btn primary" type="button">Find YouTube matches</button></div>
+            <ol id="sp-review" aria-label="Review YouTube matches" aria-busy="false"></ol>
+            <p id="sp-selection">0 matches selected</p>
+            <div class="spotify-actions">
+              <button id="sp-add" class="pill-btn primary" type="button" disabled>Add selected to Your Tracks</button>
+              <button id="sp-save" class="pill-btn ghost" type="button" disabled>Save selected to playlist</button>
+            </div>
+          </div>
+          <button id="sp-stop" class="pill-btn ghost" type="button" hidden>Stop searching / loading</button>
+          <p id="sp-status" role="status" aria-live="polite"></p>
+        </details>
         <div class="add-method-divider"><span>or bring your own</span></div>
         <section class="song-links" aria-label="Add YouTube links or playlists">
         <label class="song-links-label" for="bulk-input"
@@ -1231,6 +1269,7 @@
     <script src="js/engine.js"></script>
     <script src="js/importer.js"></script>
     <script src="js/search.js"></script>
+    <script src="js/spotify-import.js"></script>
     <script src="js/lyrics.js"></script>
     <script src="js/visuals.js"></script>
     <script src="js/pip.js"></script>

@@ -1295,6 +1295,7 @@
 
   function closeAddModal() {
     SB.search?.cancel();
+    SB.spotifyImport?.cancel();
     $id("add-modal").hidden = true;
   }
 
@@ -1796,7 +1797,9 @@
         closeAddModal();
         return;
       }
-      if (typing) return;
+      // Native summary/select/file controls inside Add songs must not also
+      // trigger player shortcuts (e.g. Space while opening import setup).
+      if (typing || !$id("add-modal").hidden) return;
       if (e.key === " " && tag !== "BUTTON") {
         e.preventDefault();
         togglePlay();
@@ -1870,6 +1873,7 @@
     SB.pip.init(App);
     SB.playlists?.init(App);
     SB.likes?.init(App);
+    SB.spotifyImport?.init(App);
     wire();
     setupMediaSessionHandlers();
     // Other floating panels follow the real height of wrapping mobile metadata.

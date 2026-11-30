@@ -427,3 +427,61 @@ focus without moving the layout. Touch devices keep them visible; the now-playin
 and Liked Songs controls stay visible too. A successful save shows **Song added
 to Liked Songs** (and unlike shows a removal message). Failed writes only show
 an error, never a success notification.
+
+### Spotify playlist / song-list import
+
+Open **Add songs → Import Spotify playlist or song list**. Playback is still
+YouTube-only. Import reads titles/artists, searches the existing public YouTube
+search services, then shows up to five candidates per song. Nothing is selected
+or added automatically: choose a version (or leave **Skip**), optionally check it
+on YouTube, and **Add selected to Your Tracks** or **Save selected to playlist**.
+The latter opens the existing picker for an existing or new named playlist and
+does not alter the playback collection. Adding matches does not interrupt the
+active song. Duplicate matches are deduplicated and the 500-track limit applies.
+Search can be stopped, edited and retried; completed results remain available.
+
+**Without Spotify setup:** paste `Title — Artist` lines, paste a CSV/TSV with title
+and artist headers, or choose a `.csv`, `.tsv` or `.txt` file. Common Spotify-export
+headers `Track Name` and `Artist Name(s)` are supported, including quoted commas,
+escaped quotes, multiline fields and a UTF-8 BOM. Import at most **100 unique songs
+per batch**, with a **256 KB** input/file limit. Larger batches are rejected rather
+than silently truncated. Local Spotify files, podcasts and missing tracks are
+skipped. Matching sends song titles/artists to the same public search/proxy
+providers as normal YouTube search; it may find a cover, live version or remix,
+so review each result. Service availability is not guaranteed.
+
+**Spotify links need authorized API access.** This static repository does not ship
+a Spotify application Client ID or backend. In the optional connection setup:
+
+1. Create a Web API app in <https://developer.spotify.com/dashboard> and configure
+   authorized test users as required by Spotify. Development access may require a
+   Premium account and is subject to Spotify's current user/access restrictions.
+2. Register the **exact redirect URI shown in the app**. On GitHub Pages it is
+   `https://demz07.github.io/SpotiBai/spotify-callback.html`. Preview/deployment
+   domains need their own exact HTTPS redirect URI registered.
+3. Enter only your **public Client ID** in the setup field, then connect. Never
+   put a client secret in the browser, source code or chat. Sign-in opens a popup;
+   leave the player tab open so playback continues. Allow popups if blocked.
+4. Paste an `https://open.spotify.com/playlist/…` link and choose **Load playlist**.
+   This reads metadata only; searching and adding remain explicit actions.
+
+Spotify's new development-mode API limits track access to playlists the signed-in
+user **owns or collaborates on**. A public, curated or personalized link is not a
+guarantee of access. The app explains missing permissions, hidden track lists,
+expired sessions and rate limits; use the text/CSV fallback if access is denied.
+It does not scrape Spotify or route Spotify credentials through public proxies.
+
+OAuth uses authorization code + **PKCE S256**, cryptographic state, exact-origin
+and popup-source checks, a five-minute attempt timeout and a dedicated same-origin
+callback with no external resources. The callback removes the authorization code
+from its URL. Access tokens stay only in tab memory; no token, refresh token,
+client secret, authorization code or verifier is stored in local/session storage.
+Disconnect clears the tab session (it does not revoke Spotify's account-side grant;
+manage that in Spotify account settings). Reloading requires reconnecting. Spotify
+API/auth responses are never service-worker cached. Closing Add songs cancels
+search/loading/sign-in work and ignores stale responses.
+
+Verification includes mocked Spotify API/OAuth tests, parser/security/cancellation
+regressions and real Chromium integration using simulated provider responses.
+A live Spotify account/developer app is needed for an actual upstream sign-in;
+that is not covered by the automated checks.

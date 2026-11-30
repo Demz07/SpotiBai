@@ -790,3 +790,18 @@ test("Tracks labels replace collection Queue copy without renaming saved storage
   assert.equal(saved.tracks.length, App.state.queue.length);
   assert.deepEqual(Array.from(App.getPlaybackIndices()), [0,1,2,3]);
 });
+
+test("Add songs keyboard controls cannot trigger playback shortcuts, but Escape still cancels imports", async t => {
+  const { w, App, engine, el } = await setup(t);
+  App.playTrack(1); engine.time = 42;
+  let canceled = 0;
+  w.SB.spotifyImport = { cancel() { canceled++; } };
+  App.openAddModal();
+  const summary = el('sp-section').querySelector('summary'); summary.focus();
+  const before = { seq: engine.seq, time: engine.time, playing: App.state.isPlaying, index: App.state.currentIndex };
+  summary.dispatchEvent(new w.KeyboardEvent('keydown',{key:' ',bubbles:true}));
+  summary.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
+  assert.deepEqual({ seq: engine.seq, time: engine.time, playing: App.state.isPlaying, index: App.state.currentIndex },before);
+  summary.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(el('add-modal').hidden,true);assert.equal(canceled,1);
+});
