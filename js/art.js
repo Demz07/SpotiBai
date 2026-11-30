@@ -224,6 +224,8 @@
     if (!best) return;
     const documents = new Set([document, SB.pip?.getDocument?.()].filter(Boolean));
     for (const doc of documents) doc.querySelectorAll(`img[data-track-id="${id}"]`).forEach(img => {
+      // The desktop mirror takes its source from np-art, including its fallback.
+      if (img.dataset.mirrorCurrent === "1") return;
       if (img.dataset.official !== "1" || img.dataset.officialUrl !== best) setOfficial(img, id, best);
     });
   }

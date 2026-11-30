@@ -183,8 +183,9 @@ installs as a PWA.
 - **Album art** — matching song/artist covers via iTunes/Deezer, with cached
   album names and recording durations when provided. Visible queue images warm
   covers through a two-request lookup limit, prioritizing the current song.
-  Queue/playlist images retain video-thumbnail fallback; floating artwork uses
-  matched album covers only, or a neutral placeholder—not the YouTube image.
+  Queue/playlist images retain video-thumbnail fallback. Desktop Document PiP
+  mirrors the main player's current image, including that fallback; native
+  canvas/video PiP uses CORS-safe matched album art or a neutral placeholder.
   Catalog/metadata matching cannot guarantee the original release for every
   unofficial upload, live performance, remix or cover.
 - **Share links** — the whole queue travels inside the URL (`#share=1…`), no
@@ -511,3 +512,17 @@ branding and the main tab. The native Document Picture-in-Picture toolbar's
 `demz07.github.io` origin/security label belongs to the browser, not the app; web
 code cannot rename, spoof or hide it. A custom domain can change the hostname
 shown there but cannot turn that security field into arbitrary app-name text.
+
+### Desktop floating artwork follows the main player
+
+Document Picture-in-Picture now mirrors the **currently displayed main-player
+artwork** (`np-art`) rather than performing an independent album-only lookup.
+This intentionally supersedes the earlier desktop album-only rule: if the main
+player displays a YouTube thumbnail fallback, the desktop floating window uses
+that same image, not a different catalog cover or blank placeholder. Same-track
+catalog upgrades, image-error fallbacks, hidden/missing images and track changes
+propagate to the adopted floating document. A track-ID guard prevents a previous
+track's image from appearing during a skip; reopening/restoring the floating
+window reuses the current main source. Catalog updates cannot overwrite the
+mirror independently. Native canvas/video PiP retains its CORS-safe artwork
+loading and fallback policy; this change is for the desktop Document PiP view.
