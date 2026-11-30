@@ -130,9 +130,13 @@ installs as a PWA.
 - **Non-blocking playback setup** — the YouTube API loads asynchronously after
   the local UI boots, and the current song is pre-cued when the player becomes
   ready. A stalled or blocked API no longer holds up local navigation.
-- **Smooth transitions** — View Transitions API crossfades between views
-  (where supported), slide-in right panel and tab fades — all respecting
-  `prefers-reduced-motion`
+- **Smooth transitions** — a 220ms content-only crossfade between Home, Search
+  and Library; navigation, now-playing controls and floating playback stay live.
+  Uses scoped View Transitions where available and overlapping real panels via
+  Web Animations otherwise. Rapid navigation cancels stale transitions; returning
+  to a screen restores its scroll position without a delayed auto-scroll jump.
+  Same-screen navigation does not animate, and reduced-motion preferences skip
+  the route animation. The browser tab title is simply **SpotiBai**.
 
 ### Functionality (ported from pocket-mp3-player)
 - **YouTube playback engine** — IFrame API, stall watchdog

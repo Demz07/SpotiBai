@@ -31,7 +31,7 @@ const base = 'https://test.example/SpotiBai/';
 test('navigation and assets use the installed shell, never another version or mixed network HTML', async () => {
   const s = setup();
   s.stores.set('spotibai-v24-shell', new Map([[base+'index.html', new Response('old')]]));
-  s.stores.set('spotibai-v30-shell', new Map([[base+'index.html', new Response('current')], [base+'js/app.js', new Response('current script')]]));
+  s.stores.set('spotibai-v31-shell', new Map([[base+'index.html', new Response('current')], [base+'js/app.js', new Response('current script')]]));
   assert.equal(await (await s.fetch(base+'?launch=pwa', true)).text(), 'current');
   s.offline();
   assert.equal(await (await s.fetch(base+'index.html', true)).text(), 'current');
@@ -55,7 +55,7 @@ test('artwork quota failures do not discard successful responses', async () => {
 });
 test('cached artwork survives offline revalidation and keeps worker work alive', async () => {
   const s = setup(), url = 'https://i.ytimg.com/vi/id/default.jpg';
-  s.stores.set('spotibai-v30-media', new Map([[url, new Response('cached image')]]));
+  s.stores.set('spotibai-v31-media', new Map([[url, new Response('cached image')]]));
   s.offline();
   assert.equal(await (await s.fetch(url)).text(), 'cached image');
   assert.equal(s.waiting.length, 1);

@@ -158,7 +158,6 @@ body.panel-open .app-shell {
 .view {
   display: none;
   padding: 0 24px 40px;
-  animation: viewIn 0.32s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 .view.active {
@@ -3025,33 +3024,24 @@ body.panel-open .right-panel {
   }
 }
 
-/* View Transitions API (Chrome/Edge/Safari 18): crossfade route changes.
-   While a transition is running, suppress the CSS view animation to
-   avoid double motion. */
-::view-transition-old(root) {
-  animation: vtOut 0.16s ease both;
+/* Crossfade the content viewport only. Navigation, nowbar, audio and floating
+   windows stay live; there is no whole-page snapshot or slide animation. */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+.views { view-transition-name: route-content; scroll-behavior: auto; }
+::view-transition-group(route-content) { animation-duration: 220ms; }
+::view-transition-old(route-content), ::view-transition-new(route-content) {
+  animation-duration: 220ms;
+  animation-timing-function: ease-in-out;
+  mix-blend-mode: plus-lighter;
 }
-
-::view-transition-new(root) {
-  animation: vtIn 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-
-@keyframes vtOut {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes vtIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-html.vt-on .view.active {
-  animation: none;
-}
+::view-transition-old(route-content) { animation-name: route-fade-out; }
+::view-transition-new(route-content) { animation-name: route-fade-in; }
+@keyframes route-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes route-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.views.route-crossfading { isolation: isolate; }
+.views.route-crossfading > .view { background-color: var(--surface); mix-blend-mode: plus-lighter; }
+.view.route-leaving { display: block; position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; }
 
 /* ============================================================
    REDUCED MOTION
@@ -3069,8 +3059,9 @@ html.vt-on .view.active {
     scroll-behavior: auto;
   }
 
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
+  ::view-transition-group(route-content),
+  ::view-transition-old(route-content),
+  ::view-transition-new(route-content) {
     animation: none !important;
   }
 }

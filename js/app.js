@@ -63,7 +63,9 @@
   let playlistPlaybackIds = null;
   let playlistShuffleBag = [], playlistPlayHistory = [];
   let pendingPlay = false; // play requested before the YT engine was ready
-  let vtToken = 0; // guards View Transition 'vt-on' cleanup across rapid navigations
+  let vtToken = 0; // Last navigation wins, including delayed native callbacks.
+  let routeTransition = null, routeAnimationCleanup = null, routeFocusTimer = null;
+  const routeScroll = new Map();
 
   /* view history (back / forward) */
   const history = ["home"];
@@ -1122,39 +1124,84 @@
   function showView(name, opts) {
     opts = opts || {};
     if (!["home", "search", "library"].includes(name)) return;
+    const box = $id("views");
+    const outgoing = box.querySelector(".view.active");
+    const incoming = $id(`view-${name}`);
+    const sameView = outgoing === incoming;
+    const oldScroll = box.scrollTop;
+    if (outgoing) routeScroll.set(outgoing.id, oldScroll);
+    const token = ++vtToken;
+    clearTimeout(routeFocusTimer);
+    // Clean up the previous fallback immediately, then invalidate any delayed
+    // View Transition update callback before it can restore an older route.
+    if (routeAnimationCleanup) routeAnimationCleanup();
+    if (routeTransition) { try { routeTransition.skipTransition?.(); } catch (e) {} }
+    routeTransition = null;
     state.view = name;
     syncPlaybackScope();
-    renderSearch();
-    renderRpQueue();
+    let applied = false;
     const apply = () => {
-      document.querySelectorAll(".view").forEach((v) => {
-        v.classList.toggle("active", v.id === `view-${name}`);
+      if (token !== vtToken || applied) return;
+      applied = true;
+      renderSearch();
+      renderRpQueue();
+      document.querySelectorAll(".view").forEach(v => {
+        const active = v === incoming;
+        v.classList.toggle("active", active);
+        v.inert = !active;
+        v.setAttribute("aria-hidden", String(!active));
       });
-      document.querySelectorAll(".nav-item, .bn-item[data-view]").forEach((b) => {
-        b.classList.toggle("active", b.dataset.view === name);
-      });
+      document.querySelectorAll(".nav-item, .bn-item[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === name));
       $id("lib-nav-queue").classList.toggle("active", name === "library");
+      // Restore before the new snapshot, never via a later smooth scroll/RAF.
+      box.scrollTo?.({ top: routeScroll.get(incoming.id) || 0, behavior: "instant" });
+      if (!box.scrollTo) box.scrollTop = routeScroll.get(incoming.id) || 0;
+      if (name === "search") routeFocusTimer = setTimeout(() => {
+        if (token === vtToken && incoming.classList.contains("active")) $id("global-search").focus({ preventScroll: true });
+      }, 30);
     };
-    const reduced =
-      root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (document.startViewTransition && !reduced) {
-      // Crossfade route changes with the View Transitions API; 'vt-on'
-      // suppresses the CSS view animation so motion isn't doubled.
-      const token = ++vtToken;
-      const transition = document.startViewTransition(() => {
-        document.documentElement.classList.add("vt-on");
-        apply();
-      });
-      // Rapid navigation can skip a transition. Handle both promises so a
-      // cancelled animation never causes an unhandled UI error or stale class.
-      transition.ready?.catch(() => {});
-      const cleanup = () => {
-        if (token === vtToken) document.documentElement.classList.remove("vt-on");
-      };
-      transition.finished.then(cleanup, cleanup);
-    } else {
+    const reduced = root.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const fallback = () => {
+      if (token !== vtToken) return;
+      const offset = outgoing?.offsetTop || 0;
       apply();
-    }
+      if (sameView || reduced || !outgoing || typeof incoming.animate !== "function") return;
+      // Keep the real outgoing panel painted while the incoming one fades in.
+      // No cloned IDs, full-page fades, translations or blank intermediate frame.
+      box.classList.add("route-crossfading");
+      outgoing.classList.add("route-leaving");
+      outgoing.style.top = `${offset + box.scrollTop - oldScroll}px`;
+      const animations = [];
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        outgoing.classList.remove("route-leaving"); outgoing.style.removeProperty("top");
+        box.classList.remove("route-crossfading");
+        for (const animation of animations) animation.cancel();
+        if (routeAnimationCleanup === cleanup) routeAnimationCleanup = null;
+      };
+      routeAnimationCleanup = cleanup;
+      try {
+        const timing = { duration: 220, easing: "ease-in-out", fill: "both" };
+        animations.push(outgoing.animate([{ opacity: 1 }, { opacity: 0 }], timing));
+        animations.push(incoming.animate([{ opacity: 0 }, { opacity: 1 }], timing));
+        Promise.all(animations.map(animation => animation.finished)).then(cleanup, cleanup);
+      } catch (e) { cleanup(); }
+    };
+    if (!sameView && !reduced && typeof document.startViewTransition === "function") {
+      try {
+        const transition = document.startViewTransition(apply);
+        routeTransition = transition;
+        transition.ready?.catch(() => {});
+        transition.updateCallbackDone?.catch(() => {});
+        const finish = () => {
+          apply(); // Even a skipped/failed API must leave the chosen view usable.
+          if (routeTransition === transition) routeTransition = null;
+        };
+        transition.finished.then(finish, finish);
+      } catch (e) { fallback(); }
+    } else fallback();
 
     if (opts.push !== false) {
       history.splice(historyPos + 1);
@@ -1164,14 +1211,6 @@
       }
     }
     updateHistoryButtons();
-
-    if (name === "search") {
-      setTimeout(() => {
-        if (state.view === "search") $id("global-search").focus({ preventScroll: true });
-      }, 30);
-    }
-    if (name === "library") scrollCurrentRowIntoView();
-    $id("views").scrollTop = name === "library" ? $id("views").scrollTop : 0;
   }
 
   function updateHistoryButtons() {
@@ -1184,20 +1223,6 @@
     if (pos < 0 || pos >= history.length) return;
     historyPos = pos;
     showView(history[pos], { push: false });
-  }
-
-  function scrollCurrentRowIntoView() {
-    requestAnimationFrame(() => {
-      const active = $id("lib-content").querySelector(".tr.active");
-      if (!active) return;
-      const box = $id("views");
-      const top = active.offsetTop;
-      const bottom = top + active.offsetHeight;
-      if (top < box.scrollTop + 60) box.scrollTop = Math.max(0, top - 120);
-      else if (bottom > box.scrollTop + box.clientHeight) {
-        box.scrollTop = bottom - box.clientHeight + 40;
-      }
-    });
   }
 
   /* ============================================================
