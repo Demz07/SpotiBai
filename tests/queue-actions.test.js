@@ -613,3 +613,55 @@ test("system Pause cancels play requested before YouTube becomes ready", async t
   ready = true; handlers.ready();
   assert.equal(requests.at(-1), false);
 });
+
+test("bulk Add to playlist uses all selected songs across filters without touching playback or queue", async t => {
+  const { w, App, el, engine, loads, context } = await setup(t);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/playlists.js"), "utf8"), context);
+  w.SB.playlists.init(App);
+  App.playTrack(2); engine.time = 57;
+  const before = loads.length, queue = JSON.stringify(App.state.queue), seq = engine.seq;
+  el("btn-select").click();
+  assert.equal(el("lib-add-selected").disabled, true);
+  checkSong(w, 1).click();
+  filterLibrary(w, "match"); el("lib-select-all").click();
+  assert.equal(el("lib-selection-count").textContent, "3 selected");
+  assert.equal(el("lib-add-selected").disabled, false);
+  el("lib-add-selected").focus(); el("lib-add-selected").click();
+  assert.match(el("playlist-description").textContent, /3 songs selected/);
+  el("playlist-name").value = "Selected mix";
+  el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
+  const playlist = w.SB.playlists.getAll()[0];
+  assert.deepEqual(Array.from(playlist.tracks, track => track.id), tracks.slice(0, 3).map(track => track.id));
+  assert.equal(JSON.stringify(App.state.queue), queue);
+  assert.equal(loads.length, before); assert.equal(engine.seq, seq); assert.equal(engine.time, 57);
+  assert.equal(App.state.isPlaying, true);
+  assert.equal(el("lib-selection-count").textContent, "3 selected");
+  assert.equal(w.document.activeElement, el("lib-add-selected"));
+  el("lib-add-selected").click();
+  assert.equal(el("playlist-body").querySelector('[data-playlist-id]').disabled, true);
+  el("playlist-dialog-close").click();
+  el("lib-selection-cancel").click();
+  assert.equal(el("lib-add-selected").disabled, true);
+});
+
+test("bulk existing-playlist save and cancel leave a paused track and selection unchanged", async t => {
+  const { w, App, el, engine, loads, context } = await setup(t);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/playlists.js"), "utf8"), context);
+  w.SB.playlists.init(App);
+  el("playlist-create").click();
+  el("playlist-name").value = "Existing";
+  el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
+  el("playlist-dialog-close").click();
+  App.playTrack(3); engine.pause(); engine.time = 23;
+  const before = loads.length;
+  el("btn-select").click(); checkSong(w, 2).click(); checkSong(w, 0).click();
+  el("lib-add-selected").click(); el("playlist-dialog-close").click();
+  assert.equal(w.SB.playlists.getAll()[0].tracks.length, 0);
+  assert.equal(el("lib-selection-count").textContent, "2 selected");
+  el("lib-add-selected").click();
+  el("playlist-body").querySelector('[data-playlist-id]').click();
+  assert.deepEqual(Array.from(w.SB.playlists.getAll()[0].tracks, track => track.id), [tracks[0].id, tracks[2].id]);
+  assert.equal(loads.length, before); assert.equal(engine.time, 23);
+  assert.equal(App.state.isPlaying, false);
+  assert.equal(App.state.queue.length, 4);
+});

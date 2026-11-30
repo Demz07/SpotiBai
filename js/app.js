@@ -998,6 +998,7 @@
     $id("btn-select").disabled = !state.queue.length && !selectionMode;
     $id("lib-selection-count").textContent = `${selectedTrackIds.size} selected`;
     $id("lib-remove-selected").disabled = !selectedTrackIds.size;
+    $id("lib-add-selected").disabled = !selectedTrackIds.size || !SB.playlists?.openPicker;
     $id("lib-select-all").disabled = !shown.length;
     $id("lib-select-all").checked = !!shown.length && shownSelected === shown.length;
     $id("lib-select-all").indeterminate = shownSelected > 0 && shownSelected < shown.length;
@@ -1623,6 +1624,10 @@
         else selectedTrackIds.delete(track.id);
       });
       syncSelectionUI();
+    };
+    $id("lib-add-selected").onclick = () => {
+      const tracks = state.queue.filter((track) => selectedTrackIds.has(track.id));
+      if (tracks.length) SB.playlists?.openPicker(tracks);
     };
     $id("lib-remove-selected").onclick = () => requestRemoval(state.queue.filter((track) => selectedTrackIds.has(track.id)), true);
     $id("remove-cancel").onclick = () => { closeRemoval(); restoreRemovalFocus(); };

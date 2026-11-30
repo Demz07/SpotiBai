@@ -479,6 +479,13 @@ async function main() {
     .filter((input) => input.dataset.trackId !== playingId).slice(0, 2);
   selected.forEach((input) => input.click());
   check("bulk selection counts checked songs", $("lib-selection-count").textContent === "2 selected");
+  const beforeBulkSave = window.SB.engine.seq;
+  $("lib-add-selected").click();
+  check("bulk selection opens playlist picker", $("playlist-dialog").open && /2 songs selected/.test($("playlist-description").textContent));
+  $("playlist-name").value = "Bulk favorites";
+  $("playlist-name").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+  check("bulk create saves selected songs", window.SB.playlists.getAll().find(p => p.name === "Bulk favorites")?.tracks.length === 2);
+  check("bulk save keeps playback and selection", window.SB.engine.seq === beforeBulkSave && window.App.state.isPlaying && $("lib-selection-count").textContent === "2 selected");
   $("lib-remove-selected").click();
   check("bulk removal confirms before modifying queue", $("remove-dialog").open && window.App.state.queue.length === 4);
   $("remove-confirm").click();
