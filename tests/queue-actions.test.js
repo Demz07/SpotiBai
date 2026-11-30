@@ -872,3 +872,33 @@ test('rapid deferred playlist transitions never render a stale playlist or steal
   assert.equal(el('playlist-page-title').textContent,'Saved Mix');assert.notEqual(w.document.activeElement,el('playlist-page-title'));
   w.matchMedia=()=>({matches:true});App.showView('playlist:mix');assert.equal(el('views').scrollTop,73);
 });
+
+test('main loading indicator follows buffering/play/pause and rejects stale or paused buffering events',async t=>{
+  const {App,handlers,el,engine}=await setup(t);App.playTrack(0);const seq=engine.seq;
+  handlers.state({state:'buffering',seq,wantsPlay:true});
+  assert.equal(App.state.isBuffering,true);assert.equal(el('ctl-play').classList.contains('is-buffering'),true);
+  assert.equal(el('ctl-play').getAttribute('aria-busy'),'true');assert.match(el('ctl-play').getAttribute('aria-label'),/Loading audio/);
+  handlers.state({state:'playing',seq});assert.equal(el('ctl-play').classList.contains('is-buffering'),false);
+  handlers.state({state:'buffering',seq,wantsPlay:true});el('ctl-play').click();
+  assert.equal(App.state.isBuffering,false);assert.equal(App.state.isPlaying,false);
+  handlers.state({state:'buffering',seq,wantsPlay:false});assert.equal(App.state.isBuffering,false);
+  handlers.state({state:'buffering',seq:seq-1,wantsPlay:true});assert.equal(App.state.isBuffering,false);
+  handlers.state({state:'paused',seq});assert.equal(el('ctl-play').getAttribute('aria-busy'),'false');
+});
+
+test('loading clears on blocked playback, stream failure and unavailable player; deliberate pre-cue never spins',async t=>{
+  const {w,App,handlers,engine,el}=await setup(t);App.playTrack(0,{autoplay:false});assert.equal(App.state.isBuffering,false);
+  handlers.state({state:'buffering',seq:engine.seq,wantsPlay:true});handlers.blocked({seq:engine.seq,reason:'autoplay'});
+  assert.equal(App.state.isBuffering,false);assert.equal(el('ctl-play').getAttribute('aria-busy'),'false');
+  handlers.state({state:'buffering',seq:engine.seq,wantsPlay:true});handlers.error({seq:engine.seq,code:101});assert.equal(App.state.isBuffering,false);
+  handlers.state({state:'buffering',seq:engine.seq,wantsPlay:true});w.dispatchEvent(new w.Event('spotibai:player-unavailable'));assert.equal(App.state.isBuffering,false);
+});
+
+test('loading before player readiness is cancelable from the main button and OS pause without later autoplay',async t=>{
+  const {App,engine,handlers,el,media}=await setup(t);let ready=false;engine.isReady=()=>ready;
+  const loads=[];engine.load=(id,opts)=>loads.push({id,...opts});
+  App.playTrack(0);assert.equal(App.state.isBuffering,true);el('ctl-play').click();assert.equal(App.state.isBuffering,false);
+  ready=true;handlers.ready();assert.equal(loads.at(-1).autoplay,false);
+  ready=false;App.togglePlay();assert.equal(App.state.isBuffering,true);media.pause();assert.equal(App.state.isBuffering,false);
+  ready=true;handlers.ready();assert.equal(loads.at(-1).autoplay,false);
+});

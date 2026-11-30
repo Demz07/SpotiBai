@@ -130,7 +130,10 @@
     el("mini-artist").textContent = track
       ? App.displayCase(track.artist)
       : "Add songs to start";
-    el("mini-play").setAttribute("aria-label", playing ? "Pause" : "Play");
+    const busy = !!App.state.isBuffering;
+    el("mini-play").classList.toggle("is-buffering", busy);
+    el("mini-play").setAttribute("aria-busy", String(busy));
+    el("mini-play").setAttribute("aria-label", busy ? "Loading audio — pause" : playing ? "Pause" : "Play");
     el("mini-play").innerHTML =
       `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${playing ? "M6 5h4v14H6zm8 0h4v14h-4z" : "M8 5v14l11-7z"}"/></svg>`;
     ["mini-prev", "mini-next", "mini-play"].forEach((id) => {

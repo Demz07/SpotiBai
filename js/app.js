@@ -26,6 +26,7 @@
     ],
     currentIndex: 0,
     isPlaying: false,
+    isBuffering: false,
     isRepeat: false,
     isShuffle: false,
     volume: 80,
@@ -533,8 +534,11 @@
       : "M8 5v14l11-7z";
     $id("play-ic").innerHTML = `<path d="${playPath}"/>`;
     const playBtn = $id("ctl-play");
-    playBtn.title = state.isPlaying ? "Pause" : "Play";
-    playBtn.setAttribute("aria-label", state.isPlaying ? "Pause" : "Play");
+    const playLabel = state.isBuffering ? "Loading audio — pause" : state.isPlaying ? "Pause" : "Play";
+    playBtn.title = playLabel;
+    playBtn.setAttribute("aria-label", playLabel);
+    playBtn.setAttribute("aria-busy", String(state.isBuffering));
+    playBtn.classList.toggle("is-buffering", state.isBuffering);
 
     const sh = $id("ctl-shuffle");
     sh.classList.toggle("on", state.isShuffle);
@@ -750,6 +754,7 @@
       if (history.length > 200) history.shift();
     }
     state.currentIndex = index;
+    state.isBuffering = autoplay;
     $id("playback-notice").hidden = true;
     const track = state.queue[index];
     if (!SB.engine.isReady()) {
@@ -829,6 +834,14 @@
       flash("NO MATCHING PLAYABLE SONGS");
       return;
     }
+    if (state.isBuffering) {
+      pendingPlay = false;
+      state.isBuffering = false;
+      state.isPlaying = false;
+      SB.engine.pause();
+      renderNowPlaying();
+      return;
+    }
     if (!SB.engine.isReady()) {
       if (SB.playerLoader?.status === "unavailable") {
         flash("YOUTUBE UNAVAILABLE — USE RETRY YOUTUBE");
@@ -836,6 +849,8 @@
       }
       // Remember the intent — the engine plays the pre-cued track on ready.
       pendingPlay = true;
+      state.isBuffering = true;
+      renderNowPlaying();
       flash("LOADING PLAYER...", true);
       return;
     }
@@ -940,6 +955,7 @@
 
   function stopPlayback() {
     pendingPlay = false;
+    state.isBuffering = false;
     $id("playback-notice").hidden = true;
     SB.engine.stop();
     state.isPlaying = false;
@@ -1437,7 +1453,7 @@
     if (!("mediaSession" in navigator)) return;
     const handlers = [
       ["play", () => SB.engine.isReady() ? SB.engine.play() : togglePlay()],
-      ["pause", () => { pendingPlay = false; SB.engine.pause(); }],
+      ["pause", () => { pendingPlay = false; state.isBuffering = false; state.isPlaying = false; SB.engine.pause(); renderNowPlaying(); }],
       ["previoustrack", () => prevTrack()],
       ["nexttrack", () => nextTrack()],
     ];
@@ -1503,6 +1519,14 @@
      ENGINE EVENTS
      ============================================================ */
   function onEngineState(msg) {
+    if (msg.seq != null && msg.seq !== SB.engine.seq) return;
+    if (msg.state === "loading" || msg.state === "buffering") {
+      state.isBuffering = msg.wantsPlay !== false;
+      renderNowPlaying();
+      SB.pip?.refresh?.();
+      return;
+    }
+    if (["playing", "paused", "ended"].includes(msg.state)) state.isBuffering = false;
     if (msg.state === "playing") {
       $id("playback-notice").hidden = true;
       state.consecutiveErrorCount = 0;
@@ -1530,6 +1554,8 @@
       renderNowPlaying();
       renderRpQueue();
       updateMediaSession();
+    } else if (msg.state === "ended") {
+      renderNowPlaying();
     } else if (msg.state === "unstarted") {
       // ignore — covers cue/loading transitions
     }
@@ -1538,6 +1564,7 @@
   function onPlaybackBlocked(payload) {
     if (payload?.seq !== SB.engine.seq) return;
     state.isPlaying = false;
+    state.isBuffering = false;
     stopLoop();
     renderNowPlaying();
     renderRpQueue();
@@ -1552,6 +1579,7 @@
     const code = payload && payload.code;
     const seq = payload && payload.seq;
     if (seq !== SB.engine.seq) return;
+    state.isBuffering = false;
     const track = state.queue[state.currentIndex];
     if (track && code !== "stall") track.failed = true;
     renderAll();
@@ -1829,6 +1857,8 @@
 
     root.addEventListener("spotibai:player-unavailable", () => {
       pendingPlay = false; // A late connection must not start unexpected audio.
+      state.isBuffering = false;
+      renderNowPlaying();
       flash("YOUTUBE COULD NOT LOAD — YOUR LIBRARY IS STILL AVAILABLE");
     });
 

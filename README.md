@@ -526,3 +526,21 @@ track's image from appearing during a skip; reopening/restoring the floating
 window reuses the current main source. Catalog updates cannot overwrite the
 mirror independently. Native canvas/video PiP retains its CORS-safe artwork
 loading and fallback policy; this change is for the desktop Document PiP view.
+
+### Stream loading indication
+
+The main footer play/pause button and desktop floating play/pause button share a
+small **white circular loader** while an active play request is loading or YouTube
+reports buffering. The button stays clickable: press it to cancel/pause the
+pending stream. Playing, explicit pause, blocked autoplay, terminal errors and
+player-load failure clear the loader; pre-cued/restored paused songs do not spin.
+Only playback events drive this state, not guesses about connection speed, so a
+brief network loss while buffered audio is still playing does not falsely show
+loading. Engine state carries playback intent and a load-sequence guard to avoid
+late paused/stale buffering reactivating the indicator.
+
+The indicator preserves button dimensions, exposes `aria-busy` and a loading/pause
+label, and becomes a static ring with reduced motion enabled. Native video/canvas
+PiP also shows buffering text and a white arc within the rendered player; browser
+or OS-owned play/pause controls cannot be restyled. Its muted visual stream keeps
+updating during buffering without sending redundant play requests to YouTube.

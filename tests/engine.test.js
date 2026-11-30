@@ -367,3 +367,18 @@ test("retrying a blocked initialization ignores late callbacks from discarded pl
   engine.retryInitialization();
   assert.equal(players.length, 4, "ready players must never be destroyed by Retry");
 });
+
+test('loading and buffering state include current playback intent/sequence, while explicit pause cancels it immediately',()=>{
+  const {engine,state}=setup();const events=[];engine.on('state',e=>events.push(e));
+  engine.load(ID);assert.equal(events.at(-1).state,'loading');assert.equal(events.at(-1).seq,engine.seq);assert.equal(events.at(-1).wantsPlay,true);
+  state(3);assert.equal(events.at(-1).state,'buffering');assert.equal(events.at(-1).wantsPlay,true);
+  engine.pause();assert.equal(events.at(-1).state,'paused');assert.equal(events.at(-1).wantsPlay,false);
+  state(3);assert.equal(events.at(-1).wantsPlay,false,'late BUFFERING cannot resurrect a canceled play request');
+  engine.load(ID,{autoplay:false});assert.equal(events.at(-1).state,'paused');assert.equal(events.at(-1).wantsPlay,false);
+});
+
+test('resume emits loading only when needed; repeated play on an already-playing stream does not leave a spinner stuck',()=>{
+  const {engine,state}=setup();const events=[];engine.on('state',e=>events.push(e));engine.load(ID,{autoplay:false});
+  engine.play();assert.equal(events.at(-1).state,'loading');state(1);assert.equal(events.at(-1).state,'playing');
+  engine.play();assert.equal(events.at(-1).state,'playing');
+});
