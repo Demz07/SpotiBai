@@ -60,3 +60,9 @@ test('visible normal images trigger lookups without blocking creation and concur
  seen();art.prefetchNext(song);await flush();assert.equal(requests.length,1);
  reply(0,result);await flush();assert.match(img.src,/cover.example/);
 });
+
+test('catalog image upgrades cannot independently override a desktop main-art mirror', t => {
+ const {w,art}=setup(t,{[song.id]:{u:'https://cover.example/album.jpg',t:Date.now()}});
+ const mirror=w.document.createElement('img');mirror.dataset.trackId=song.id;mirror.dataset.mirrorCurrent='1';mirror.src='https://i.ytimg.com/vi/UqyT8IEBkvY/hqdefault.jpg';w.document.body.append(mirror);
+ const displayed=mirror.src;art.applyImages(song.id);assert.equal(mirror.src,displayed);
+});

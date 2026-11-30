@@ -118,6 +118,7 @@
     // rAF in the original tab stops when hidden. A Document PiP window has its
     // own visible timer; native video PiP uses a modest canvas capture rate.
     timer = owner.setInterval(() => {
+      SB.visuals.syncArtwork?.();
       SB.visuals.updateProgress();
       SB.lyrics.updateHighlight();
       if (videoActive) drawFrame();

@@ -101,6 +101,23 @@
     }
   }
 
+  // Document PiP adopts the real mini-player into another document. Its art
+  // must follow the main player's displayed source, not start a second lookup.
+  function syncArtwork() {
+    if (!App) return;
+    const track = App.state.queue[App.state.currentIndex];
+    const main = document.getElementById("np-art");
+    const img = el("mini-art");
+    if (!img) return;
+    img.dataset.mirrorCurrent = "1";
+    img.dataset.trackId = track?.id || "";
+    const src = track && main?.dataset.trackId === track.id ? main.getAttribute("src") : "";
+    img.hidden = !src || main.hidden;
+    if (src) {
+      if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+    } else img.removeAttribute("src");
+  }
+
   function renderPlayer() {
     if (!App) return;
     const track = App.state.queue[App.state.currentIndex];
@@ -122,11 +139,16 @@
     const id = track ? track.id : null;
     if (id !== artId) {
       artId = id;
-      const img = SB.art.makeImg(track, "", "hqdefault", { officialOnly: true });
+      const img = document.createElement("img");
+      img.alt = "";
+      img.decoding = "async";
+      img.draggable = false;
+      img.dataset.mirrorCurrent = "1";
       img.loading = "eager";
       img.id = "mini-art";
       el("mini-art").replaceWith(img);
     }
+    syncArtwork();
     updateProgress();
     if (SB.pip) SB.pip.syncPlayback();
   }
@@ -362,6 +384,12 @@
       ),
     );
     document.addEventListener("visibilitychange", scheduleCollage);
+    // Catches late catalog upgrades, image-error fallbacks and cleared artwork,
+    // even while the mini-player is adopted into an open desktop PiP window.
+    const mainArt = document.getElementById("np-art");
+    if (mainArt) new MutationObserver(syncArtwork).observe(mainArt, {
+      attributes: true, attributeFilter: ["src", "hidden", "data-track-id"],
+    });
     // View changes do not rebuild the queue, but must pause/resume its animation.
     const collageObserver = new MutationObserver(scheduleCollage);
     for (const view of ["view-home", "view-library"]) {
@@ -380,6 +408,7 @@
 
   SB.visuals = {
     init,
+    syncArtwork,
     isOpen,
     renderCollage,
     renderPlayer,

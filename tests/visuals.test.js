@@ -512,3 +512,34 @@ test("portrait/landscape layout validates and saves independently of lyrics visi
     assert.equal(visuals.getLayout(), "landscape");
   }
 });
+
+test('desktop artwork mirrors main source upgrades/fallbacks for the same track without separate cover lookup', async t => {
+  const {w,App,visuals,el}=setup(t);
+  const main=el('np-art');main.dataset.trackId=App.state.queue[0].id;main.hidden=false;
+  main.src='https://i.ytimg.com/vi/UqyT8IEBkvY/hqdefault.jpg';
+  await new Promise(setImmediate);
+  assert.equal(el('mini-art').src,main.src);assert.equal(el('mini-art').hidden,false);
+  main.src='https://cover.example/new-album.jpg';await new Promise(setImmediate);
+  assert.equal(el('mini-art').src,main.src);
+  main.src='https://i.ytimg.com/vi/UqyT8IEBkvY/hqdefault.jpg';await new Promise(setImmediate);
+  assert.equal(el('mini-art').src,main.src,'official-cover error fallback propagates');
+  main.hidden=true;await new Promise(setImmediate);assert.equal(el('mini-art').hidden,true);
+  main.removeAttribute('src');await new Promise(setImmediate);assert.equal(el('mini-art').hasAttribute('src'),false);
+});
+
+test('adopted desktop floating artwork follows rapid skips, late same-track changes, empty queue and restoration',async t=>{
+  const {w,App,visuals,el}=setup(t);
+  const frame=w.document.createElement('iframe');w.document.body.append(frame);const doc=frame.contentDocument;
+  doc.body.append(doc.adoptNode(el('mini-player')));w.SB.pip.getDocument=()=>doc;
+  const main=el('np-art');
+  function mainSource(index){main.dataset.trackId=App.state.queue[index].id;main.hidden=false;main.src=`https://cover.example/song-${index}.jpg`;}
+  mainSource(0);visuals.renderPlayer();assert.equal(doc.getElementById('mini-art').src,main.src);
+  App.state.currentIndex=1;visuals.renderPlayer();assert.equal(doc.getElementById('mini-art').hidden,true,'never show the previous track while main catches up');
+  mainSource(1);await new Promise(setImmediate);assert.equal(doc.getElementById('mini-art').src,main.src);
+  App.state.currentIndex=2;mainSource(2);visuals.renderPlayer();
+  main.src='https://cover.example/late-upgrade-2.jpg';await new Promise(setImmediate);
+  assert.equal(doc.getElementById('mini-art').src,main.src);assert.equal(doc.getElementById('mini-art').dataset.trackId,App.state.queue[2].id);
+  w.document.body.append(w.document.adoptNode(doc.getElementById('mini-player')));w.SB.pip.getDocument=()=>null;
+  visuals.renderPlayer();assert.equal(el('mini-art').src,main.src);
+  App.state.queue=[];visuals.renderPlayer();assert.equal(el('mini-art').hasAttribute('src'),false);assert.equal(el('mini-art').hidden,true);
+});
