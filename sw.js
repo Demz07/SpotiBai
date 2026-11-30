@@ -6,7 +6,7 @@
    ============================================================ */
 "use strict";
 
-const VERSION = "v32";
+const VERSION = "v33";
 const PREFIX = `spotibai-${VERSION}`;
 const SHELL_CACHE = `${PREFIX}-shell`;
 const MEDIA_CACHE = `${PREFIX}-media`;
@@ -24,6 +24,9 @@ const SHELL = [
   "./js/engine.js",
   "./js/importer.js",
   "./js/search.js",
+  "./js/spotify-import.js",
+  "./js/spotify-callback.js",
+  "./spotify-callback.html",
   "./js/lyrics.js",
   "./js/art.js",
   "./js/visuals.js",
@@ -37,6 +40,8 @@ const SHELL = [
 
 /* Never cache: live data endpoints + the YouTube player API itself. */
 const NETWORK_ONLY = [
+  "api.spotify.com",
+  "accounts.spotify.com",
   "lrclib.net",
   "noembed.com",
   "youtube.com/oembed",

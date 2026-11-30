@@ -4379,3 +4379,23 @@ svg.ui-icon { width: 20px; height: 20px; flex: none; fill: none; }
   .tr:hover .like-button, .tr:focus-within .like-button, .tr .like-button:focus-visible { opacity: 1; pointer-events: auto; }
 }
 #liked-status[data-kind="success"] { color: #b3dcb9; }
+
+/* Metadata import shares the compact Add songs dialog, not a separate player. */
+.spotify-import { margin-top: 20px; padding: 16px 0; border-top: 1px solid #333; border-bottom: 1px solid #333; color: #ddd; }
+.spotify-import summary { cursor: pointer; font-weight: 600; padding: 5px 0; }
+.spotify-import label:not(.spotify-file) { display: block; font-size: 12px; margin: 12px 0 6px; }
+.spotify-import input:not([type="file"]), .spotify-import select { width: 100%; min-width: 0; padding: 10px 12px; background: #242424; color: #eee; border: 1px solid #555; border-radius: 6px; font: inherit; font-size: 13px; }
+.spotify-import input:focus-visible, .spotify-import select:focus-visible, .spotify-import summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.spotify-import code { display: block; overflow-wrap: anywhere; font-size: 12px; padding: 8px 0; user-select: all; }
+.spotify-import a { color: #ddd; text-decoration: underline; overflow-wrap: anywhere; }
+.spotify-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.spotify-file { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; width: 100%; max-width: 100%; padding: 10px 12px; border: 1px solid #555; border-radius: 6px; font-size: 12px; }
+.spotify-file input { font-size: 12px; max-width: 100%; min-width: 0; width: 210px; }
+#sp-review { list-style: none; padding: 0; margin: 0; }
+.spotify-match { border-top: 1px solid #333; padding: 14px 0; }
+.spotify-match strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.spotify-match select { margin: 8px 0; }
+.spotify-match > button { margin-top: 8px; }
+.spotify-match > a { display: inline-block; font-size: 12px; margin: 4px 0; }
+.spotify-match > a[hidden] { display: none; }
+#sp-status, #sp-selection { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }

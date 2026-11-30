@@ -331,6 +331,7 @@
     search,
     cancel,
     refreshQueueState,
+    fetchResults,
     normalizeResults,
     parseYouTubePage,
   };

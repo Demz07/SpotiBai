@@ -31,7 +31,7 @@ const base = 'https://test.example/SpotiBai/';
 test('navigation and assets use the installed shell, never another version or mixed network HTML', async () => {
   const s = setup();
   s.stores.set('spotibai-v24-shell', new Map([[base+'index.html', new Response('old')]]));
-  s.stores.set('spotibai-v32-shell', new Map([[base+'index.html', new Response('current')], [base+'js/app.js', new Response('current script')]]));
+  s.stores.set('spotibai-v33-shell', new Map([[base+'index.html', new Response('current')], [base+'js/app.js', new Response('current script')]]));
   assert.equal(await (await s.fetch(base+'?launch=pwa', true)).text(), 'current');
   s.offline();
   assert.equal(await (await s.fetch(base+'index.html', true)).text(), 'current');
@@ -55,9 +55,16 @@ test('artwork quota failures do not discard successful responses', async () => {
 });
 test('cached artwork survives offline revalidation and keeps worker work alive', async () => {
   const s = setup(), url = 'https://i.ytimg.com/vi/id/default.jpg';
-  s.stores.set('spotibai-v32-media', new Map([[url, new Response('cached image')]]));
+  s.stores.set('spotibai-v33-media', new Map([[url, new Response('cached image')]]));
   s.offline();
   assert.equal(await (await s.fetch(url)).text(), 'cached image');
   assert.equal(s.waiting.length, 1);
   await Promise.all(s.waiting);
+});
+
+test('Spotify auth/API requests including bearer-auth metadata never enter caches', async () => {
+  const s = setup();
+  for (const url of ['https://api.spotify.com/v1/playlists/test','https://accounts.spotify.com/authorize?code=secret','https://accounts.spotify.com/api/token']) assert.equal(await s.fetch(url), undefined);
+  assert.equal(s.stores.size, 0);
+  for (const asset of ['./js/spotify-import.js','./js/spotify-callback.js','./spotify-callback.html']) assert.ok(source.includes(JSON.stringify(asset)));
 });
