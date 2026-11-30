@@ -87,15 +87,20 @@ installs as a PWA.
   The plain list option is removed; an old saved list preference safely becomes
   thumbnail view, while saved grid choices remain unchanged.
 - **Your own playlists** — in Library, choose **Create playlist**, or use a song's
-  **three-dot options → Add to playlist**. The picker lists saved playlists and
+  **three-dot options → Add to playlist**. In bulk selection, choose songs (even
+  across Library filters), then **Add to playlist** to use an existing playlist
+  or create one with all selected songs. Songs are copied in queue order,
+  duplicates are skipped, and selection/playback/queue remain unchanged. If all
+  new songs cannot fit the 500-song limit, nothing is added; choose another or
+  create a new playlist instead. The picker lists saved playlists and
   lets you **Create & add song** in one step. Duplicate songs are prevented.
   Playlists store independent song snapshots locally on this device/browser
   (not cloud-synced); removing a queue song does not remove it from playlists.
   Open a playlist card to play it, remove a song, or delete the playlist, with
   confirmation for removals. **Play playlist** keeps your main queue and adds
   only missing songs, then next/previous/shuffle follow the playlist's saved
-  order/scope. Choose **Use full queue**, select a queue song, or enter Search
-  to leave that playback scope. Editing/deleting a playlist does not interrupt
+  order/scope. Choose **Use full queue**, select a queue song, or choose a Search
+  result to leave that playback scope. Editing/deleting a playlist does not interrupt
   an already-playing snapshot. Playlists persist on reload; active playback
   scope does not. Up to 100 playlists, 500 songs each, and 80-character names;
   storage/quota errors are shown rather than pretending the save succeeded.

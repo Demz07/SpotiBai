@@ -240,3 +240,81 @@ test("official playlist artwork falls back once to video thumbnail then to a saf
   assert.equal(img.hidden, true);
   assert.equal(playlists.getAll()[0].tracks[0].id, track.id);
 });
+
+test("bulk picker adds missing songs in selection order, skips duplicates and preserves existing metadata", t => {
+  const { playlists, create, el, flashes } = setup(t);
+  create("Mix", track);
+  const id = playlists.getAll()[0].id;
+  const third = { id: "fJ9rUzIMcZQ", title: "Third", artist: "Singer" };
+  playlists.openPicker([other, { ...track, title: "Changed" }, other, third]);
+  assert.match(el("playlist-description").textContent, /3 songs selected/);
+  el("playlist-body").querySelector(`[data-playlist-id="${id}"]`).click();
+  const saved = playlists.getAll()[0].tracks;
+  assert.deepEqual(Array.from(saved, t => t.id), [track.id, other.id, third.id]);
+  assert.equal(saved[0].title, track.title);
+  assert.match(flashes.at(-1), /ADDED 2 songs/);
+  playlists.openPicker([track, other, third]);
+  const choice = el("playlist-body").querySelector(`[data-playlist-id="${id}"]`);
+  assert.equal(choice.disabled, true);
+  assert.match(choice.textContent, /Already added/);
+});
+
+test("bulk creation uses an immutable snapshot, persists all chosen songs and supports reload", t => {
+  const { w, playlists, el } = setup(t);
+  const tracks = [{ ...other }, { ...track }];
+  playlists.openPicker(tracks);
+  tracks[0].title = "Changed after opening"; tracks.pop();
+  assert.match(el("playlist-name").form.querySelector("button").textContent, /Create & add 2 songs/);
+  el("playlist-name").value = "Bulk mix";
+  el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
+  const saved = playlists.getAll()[0];
+  assert.deepEqual(Array.from(saved.tracks, t => t.id), [other.id, track.id]);
+  assert.equal(saved.tracks[0].title, other.title);
+  const restored = setup(t, w.localStorage.getItem(KEY));
+  assert.equal(JSON.stringify(restored.playlists.getAll()), JSON.stringify(playlists.getAll()));
+});
+
+test("bulk capacity is atomic, counts only new songs, and can fall back to a new playlist", t => {
+  const many = Array.from({ length: 499 }, (_, i) => ({ id: `a${String(i).padStart(10, "0")}`, title: "Song", artist: "Artist" }));
+  const { w, playlists, el } = setup(t, JSON.stringify({ v: 1, playlists: [{ id: "near-full", name: "Near full", tracks: many }] }));
+  const before = w.localStorage.getItem(KEY);
+  playlists.openPicker([track, other]);
+  el("playlist-body").querySelector('[data-playlist-id="near-full"]').click();
+  assert.match(el("playlist-status").textContent, /500-song limit/);
+  assert.equal(w.localStorage.getItem(KEY), before);
+  assert.equal(playlists.getAll()[0].tracks.length, 499);
+  el("playlist-name").value = "New destination";
+  el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
+  assert.equal(playlists.getAll()[1].tracks.length, 2);
+  playlists.openPicker([many[0], track]);
+  el("playlist-body").querySelector('[data-playlist-id="near-full"]').click();
+  assert.equal(playlists.getAll()[0].tracks.length, 500, "existing songs do not consume extra capacity");
+});
+
+test("bulk storage errors keep chooser open without partial edits or success messages", t => {
+  const { w, playlists, create, el, flashes } = setup(t);
+  create("Existing", track);
+  const before = JSON.stringify(playlists.getAll()), count = flashes.length;
+  const original = w.Storage.prototype.setItem;
+  w.Storage.prototype.setItem = () => { throw new Error("quota exceeded"); };
+  playlists.openPicker([track, other]);
+  el("playlist-body").querySelector('[data-playlist-id]').click();
+  assert.equal(JSON.stringify(playlists.getAll()), before);
+  assert.equal(flashes.length, count);
+  assert.equal(el("playlist-dialog").open, true);
+  assert.match(el("playlist-status").textContent, /Could not save/);
+  el("playlist-name").value = "Unsaved bulk";
+  el("playlist-name").form.dispatchEvent(new w.Event("submit", { cancelable: true }));
+  assert.equal(JSON.stringify(playlists.getAll()), before);
+  w.Storage.prototype.setItem = original;
+});
+
+test("empty/invalid batch does not open picker and cancelling a batch does not save", t => {
+  const { w, playlists, el } = setup(t);
+  playlists.openPicker([]); playlists.openPicker([null, { id: "bad" }]);
+  assert.equal(el("playlist-dialog").open, false);
+  playlists.openPicker([track, other]);
+  el("playlist-dialog").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.equal(playlists.getAll().length, 0);
+  assert.equal(el("playlist-dialog").open, false);
+});

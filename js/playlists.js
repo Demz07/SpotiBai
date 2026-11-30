@@ -9,6 +9,10 @@
   const nameFor = (name) => typeof name === "string" ? name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
   const tracksFor = (tracks) => root.PlayerCore.parseSavedQueue(JSON.stringify({ tracks: Array.isArray(tracks) ? tracks.slice(0, 500) : [] }))?.tracks || [];
   const songCount = (n) => `${n} song${n === 1 ? "" : "s"}`;
+  const missingTracks = (tracks, existing) => {
+    const ids = new Set(existing.map((track) => track.id));
+    return tracks.filter((track) => !ids.has(track.id));
+  };
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const covers = new Set();
   let coverTimer = null, motion;
@@ -125,11 +129,12 @@
     el("playlist-dialog-close").focus();
     return el("playlist-body");
   }
-  function createForm(body, track) {
+  function createForm(body, tracks = []) {
+    const selected = tracksFor(tracks);
     const form = node("form", undefined, "playlist-create-form");
     const label = node("label", "New playlist name"); label.htmlFor = "playlist-name";
     const input = node("input"); input.id = "playlist-name"; input.maxLength = 80; input.required = true; input.autocomplete = "off"; input.placeholder = "e.g. Late night favorites";
-    const submit = node("button", track ? "Create & add song" : "Create playlist", "pill-btn primary"); submit.type = "submit";
+    const submit = node("button", selected.length ? `Create & add ${selected.length === 1 ? "song" : songCount(selected.length)}` : "Create playlist", "pill-btn primary"); submit.type = "submit";
     form.append(label, input, submit);
     form.onsubmit = (e) => {
       e.preventDefault();
@@ -138,34 +143,44 @@
       if (lists.some((p) => p.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { status("A playlist with this name already exists. Choose it above or use another name."); return; }
       if (lists.length >= 100) { status("You can save up to 100 playlists on this device."); return; }
       const id = root.crypto?.randomUUID?.() || `pl-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const created = { id, name, tracks: tracksFor(track ? [track] : []) };
+      const created = { id, name, tracks: copy(selected) };
       if (commit([...lists, created])) {
-        if (track) { close(); App.flash(`ADDED TO ${name}`); }
+        if (selected.length) { close(); App.flash(`ADDED ${songCount(selected.length)} TO ${name}`); }
         else openPlaylist(id);
       }
     };
     body.append(form);
     return input;
   }
-  function openPicker(track) {
-    const savedTrack = tracksFor([track])[0];
-    if (!savedTrack) return;
-    const body = screen("Add to playlist", `${App.displayCase(savedTrack.title)} · Choose a playlist or create a new one.`);
+  function openPicker(tracks) {
+    // Capture independent metadata/order now; queue/selection edits while the
+    // dialog is open must not change what this Add operation will save.
+    const selected = tracksFor(Array.isArray(tracks) ? tracks : [tracks]);
+    if (!selected.length) return;
+    const description = selected.length === 1 ? App.displayCase(selected[0].title) : `${songCount(selected.length)} selected`;
+    const body = screen("Add to playlist", `${description} · Choose a playlist or create a new one.`);
     const choices = node("div", undefined, "playlist-choices");
     if (!lists.length) choices.append(node("p", "No playlists yet. Create your first one below.", "playlist-empty"));
     lists.forEach((p) => {
-      const exists = p.tracks.some((t) => t.id === savedTrack.id);
-      const b = button(`${p.name} · ${exists ? "Already added" : songCount(p.tracks.length)}`, () => {
+      const missing = missingTracks(selected, p.tracks);
+      const b = button(`${p.name} · ${missing.length ? songCount(p.tracks.length) : "Already added"}`, () => {
         const current = lists.find((list) => list.id === p.id);
-        if (!current || current.tracks.some((t) => t.id === savedTrack.id)) return;
-        if (current.tracks.length >= 500) { status("This playlist has reached its 500-song limit."); return; }
-        if (commit(lists.map((list) => list.id === p.id ? { ...list, tracks: [...list.tracks, savedTrack] } : list))) {
-          close(); App.flash(`ADDED TO ${p.name}`);
+        if (!current) return;
+        const additions = missingTracks(selected, current.tracks);
+        if (!additions.length) return;
+        if (current.tracks.length + additions.length > 500) {
+          status(`This playlist has a 500-song limit. Adding ${songCount(additions.length)} would exceed it. Choose another playlist or create a new one.`);
+          return; // Never silently save only part of the selection.
+        }
+        if (commit(lists.map((list) => list.id === p.id ? { ...list, tracks: [...list.tracks, ...additions] } : list))) {
+          close(); App.flash(`ADDED ${songCount(additions.length)} TO ${p.name}`);
         }
       });
-      b.dataset.playlistId = p.id; b.disabled = exists; choices.append(b);
+      b.dataset.playlistId = p.id; b.disabled = !missing.length; choices.append(b);
     });
-    body.append(choices); createForm(body, savedTrack);
+    body.append(choices);
+    if (selected.length > 1) body.append(node("p", "Songs already in a playlist are skipped. Your queue stays unchanged.", "playlist-empty"));
+    createForm(body, selected);
   }
   function confirmAction(title, description, action, back) {
     const body = screen(title, description);

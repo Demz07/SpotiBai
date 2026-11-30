@@ -452,9 +452,10 @@
               <div id="playlist-list" class="playlist-list"></div>
               <p id="playlist-playback" hidden><span id="playlist-playback-name"></span> <button id="playlist-playback-end" type="button">Use full queue</button></p>
             </section>
-            <div class="lib-selection" id="lib-selection" role="group" aria-label="Bulk song removal" hidden>
+            <div class="lib-selection" id="lib-selection" role="group" aria-label="Bulk song actions" hidden>
               <label><input id="lib-select-all" type="checkbox" /> Select shown</label>
               <span id="lib-selection-count" role="status" aria-live="polite">0 selected</span>
+              <button class="pill-btn ghost compact" id="lib-add-selected" type="button" aria-haspopup="dialog" disabled>Add to playlist</button>
               <button class="pill-btn compact danger" id="lib-remove-selected" type="button" disabled>Remove selected</button>
               <button class="pill-btn ghost compact" id="lib-selection-cancel" type="button">Done</button>
             </div>
