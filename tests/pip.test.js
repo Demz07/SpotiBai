@@ -804,3 +804,22 @@ test("missing album art leaves a neutral PiP placeholder without requesting a Yo
   assert.equal(drawnImages.length, 0);
   assert.equal(pip.isOpen(), true);
 });
+
+test('adopted desktop play button uses the shared loading state and keeps its pause action',async t=>{
+ const {App,pip,windows,w,calls}=setup(t);await pip.open();const b=windows[0].document.getElementById('mini-play');
+ App.state.isBuffering=true;w.SB.visuals.renderPlayer();assert.equal(b.classList.contains('is-buffering'),true);assert.equal(b.getAttribute('aria-busy'),'true');assert.match(b.getAttribute('aria-label'),/Loading audio/);
+ const count=calls.length;b.click();assert.ok(calls.length>count,'button stays interactive while waiting');
+ App.state.isBuffering=false;App.state.isPlaying=true;w.SB.visuals.renderPlayer();assert.equal(b.classList.contains('is-buffering'),false);assert.equal(b.getAttribute('aria-label'),'Pause');
+ App.state.isPlaying=false;w.SB.visuals.renderPlayer();assert.equal(b.getAttribute('aria-label'),'Play');
+});
+
+test('native canvas PiP exposes buffering feedback without modifying browser-owned controls',async t=>{
+ const {App,pip,drawn,tick}=setup(t,{kind:'video'});await pip.open();App.state.isBuffering=true;tick();assert.ok(drawn.some(s=>s.startsWith('BUFFERING')));
+ App.state.isBuffering=false;App.state.isPlaying=true;tick();assert.ok(drawn.at(-1));assert.ok(drawn.some(s=>s.startsWith('PLAYING')));
+});
+
+test('native buffering keeps the visual stream updating without redundant audio play and OS pause can cancel it',async t=>{
+ const {w,App,pip,calls}=setup(t,{kind:'video'});await pip.open();App.state.isPlaying=false;App.state.isBuffering=true;
+ calls.length=0;pip.syncPlayback();assert.equal(calls.includes('engine-play'),false);
+ w.document.pictureInPictureElement.dispatchEvent(new w.Event('pause'));assert.ok(calls.includes('engine-pause'));
+});

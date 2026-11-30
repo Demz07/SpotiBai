@@ -4460,3 +4460,17 @@ svg.ui-icon { width: 20px; height: 20px; flex: none; fill: none; }
   .playlist-page-list-label { display: none; }
   .playlist-track-song { gap: 9px; }
 }
+
+/* One shared stream-loading state for the footer and adopted desktop PiP. */
+#ctl-play.is-buffering, .mini-player .mini-play.is-buffering { position: relative; background: #282828; color: #fff; }
+#ctl-play.is-buffering > svg, .mini-player .mini-play.is-buffering > svg { visibility: hidden; }
+#ctl-play.is-buffering::after, .mini-player .mini-play.is-buffering::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px;
+  box-sizing: border-box; border: 2px solid #ffffff35; border-top-color: #fff;
+  border-right-color: #fff; border-radius: 50%; pointer-events: none;
+  animation: stream-loading .8s linear infinite;
+}
+@keyframes stream-loading { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #ctl-play.is-buffering::after, .mini-player .mini-play.is-buffering::after { animation: none; }
+}

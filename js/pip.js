@@ -396,10 +396,21 @@
     c.fillStyle = "#1ed760";
     c.font = "18px sans-serif";
     c.fillText(
-      `${App.state.isPlaying ? "PLAYING" : "PAUSED"}  ·  ${root.PlayerCore.formatTime(current)} / ${root.PlayerCore.formatTime(duration)}`,
+      `${App.state.isBuffering ? "BUFFERING" : App.state.isPlaying ? "PLAYING" : "PAUSED"}  ·  ${root.PlayerCore.formatTime(current)} / ${root.PlayerCore.formatTime(duration)}`,
       center,
       y + 70,
     );
+    if (App.state.isBuffering) {
+      const angle = root.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : Date.now() / 180;
+      c.save();
+      c.strokeStyle = "#ffffff";
+      c.lineWidth = 3;
+      c.lineCap = "round";
+      c.beginPath();
+      c.arc(center - textWidth / 2 - 11, y + 93, 6, angle, angle + Math.PI * 1.5);
+      c.stroke();
+      c.restore();
+    }
     c.fillStyle = "#405448";
     c.fillRect(center - textWidth / 2, y + 91, textWidth, 4);
     c.fillStyle = "#1ed760";
@@ -553,10 +564,10 @@
         releaseVideo();
     });
     target.addEventListener("play", () => {
-      if (videoActive && !App.state.isPlaying) SB.engine.play();
+      if (videoActive && !App.state.isPlaying && !App.state.isBuffering) SB.engine.play();
     });
     target.addEventListener("pause", () => {
-      if (videoActive && App.state.isPlaying) SB.engine.pause();
+      if (videoActive && (App.state.isPlaying || App.state.isBuffering)) SB.engine.pause();
     });
     document.body.appendChild(target);
     await target.play(); // Wait until the captured stream has video metadata.
@@ -576,8 +587,9 @@
 
   function syncPlayback() {
     if (!videoActive || !video) return;
-    if (App.state.isPlaying && video.paused) video.play().catch(() => {});
-    else if (!App.state.isPlaying && !video.paused) video.pause();
+    const animateStream = App.state.isPlaying || App.state.isBuffering;
+    if (animateStream && video.paused) video.play().catch(() => {});
+    else if (!animateStream && !video.paused) video.pause();
   }
 
   async function open() {

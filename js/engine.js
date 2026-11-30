@@ -40,6 +40,7 @@
   }
 
   function emit(evt, data) {
+    if (evt === "state") data = { ...data, seq: loadSeq, wantsPlay: currentAutoplay };
     (listeners[evt] || []).forEach((fn) => {
       try {
         fn(data);
@@ -306,6 +307,7 @@
       emit("error", { code: 2, seq: loadSeq });
       return loadSeq;
     }
+    emit("state", { state: autoplay ? "loading" : "paused" });
     if (!ytReady) return loadSeq;
     if (autoplay) {
       startPlaybackMonitor();
@@ -322,6 +324,7 @@
     if (!ytReady || !currentId) return;
     currentAutoplay = true;
     startPlaybackMonitor();
+    if (ytPlayer.getPlayerState() !== root.YT.PlayerState.PLAYING) emit("state", { state: "loading" });
     ytPlayer.playVideo();
     stallStep = 0;
     if (currentAutoplay) armStallWatchdog();
@@ -331,6 +334,7 @@
     currentAutoplay = false;
     clearStallWatchdog();
     stopPlaybackMonitor();
+    emit("state", { state: "paused" });
     if (!ytReady || !currentId) return;
     ytPlayer.pauseVideo(); // Also cancels a pending/buffering autoplay request.
   }
