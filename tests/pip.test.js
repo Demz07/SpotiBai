@@ -781,3 +781,19 @@ test("artwork labels shrink to their own group without breaking words or losing 
   assert.match(css, /\.pip-document \.mini-art-options button \{[^}]*font-size: clamp\(5px, 8cqi, 12px\);[^}]*white-space: nowrap;[^}]*overflow-wrap: normal;/);
   assert.doesNotMatch(css, /\.pip-document \.mini-art-options button \{[^}]*overflow-wrap: anywhere;/);
 });
+
+
+test("floating layout and lyrics controls are right-aligned borderless white text with keyboard focus", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../css/styles.css"), "utf8");
+  const layout = css.match(/\n\.mini-layout \{([^}]+)\}/)[1];
+  const lyrics = css.match(/\.mini-player \.mini-lyrics-toggle \{([^}]+)\}/)[1];
+  for (const rule of [layout, lyrics]) {
+    assert.match(rule, /border: 0;/);
+    assert.match(rule, /color: #fff;/);
+    assert.match(rule, /background: transparent;/);
+    assert.match(rule, /text-align: right;/);
+  }
+  assert.match(layout, /appearance: none;/);
+  assert.match(css, /\.pip-document #mini-player \.mini-lyrics-toggle \{[^}]*align-self: flex-end;[^}]*margin: 0 0 4px auto;/);
+  assert.match(css, /\.mini-player \.mini-lyrics-toggle:focus-visible \{ outline: 2px solid #fff;/);
+});

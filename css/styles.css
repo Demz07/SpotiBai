@@ -3787,17 +3787,19 @@ html.vt-on .view.active {
 /* Remains inside the adopted desktop PiP player, not in the source tab. */
 .mini-player .mini-lyrics-toggle {
   display: block;
-  width: 100%;
-  padding: 9px 12px;
-  margin: 12px 0 8px;
-  border: 1px solid #ffffff30;
-  border-radius: 8px;
-  color: #d9f9e3;
-  background: #ffffff08;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 0 6px 8px;
+  margin: 12px 0 8px auto;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  background: transparent;
+  text-align: right;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
 }
-.mini-player .mini-lyrics-toggle:hover { background: #ffffff15; }
+.mini-player .mini-lyrics-toggle:hover { background: transparent; text-decoration: underline; }
 .mini-lyrics-section[hidden] { display: none; }
 
 /* Desktop PiP mirrors the saved lyrics view/size/alignment from the main panel. */
@@ -3903,14 +3905,23 @@ html.vt-on .view.active {
 .mini-layout {
   margin-left: auto;
   max-width: 112px;
-  padding: 5px;
-  border: 1px solid #ffffff35;
-  border-radius: 6px;
-  background: #202b24;
-  color: #eee;
+  padding: 5px 0 5px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  appearance: none;
+  -webkit-appearance: none;
+  text-align: right;
+  text-align-last: right;
+  cursor: pointer;
   font: inherit;
   font-size: 11px;
 }
+.mini-layout option { background: #202020; color: #fff; }
+.mini-layout:hover { text-decoration: underline; }
+.mini-player .mini-layout:focus-visible,
+.mini-player .mini-lyrics-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .mini-main, .mini-lyrics-pane { min-width: 0; }
 .mini-player[data-layout="landscape"] .mini-body {
   display: grid;
@@ -3957,9 +3968,10 @@ html.vt-on .view.active {
 .pip-document .mini-drag .mini-brand-name { font-size: clamp(10px, 3vmin, 12px); }
 .pip-document .mini-layout {
   min-width: 0;
-  width: clamp(74px, 29vw, 108px);
+  width: auto;
+  max-width: clamp(74px, 29vw, 108px);
   min-height: 26px;
-  padding: 3px;
+  padding: 3px 0 3px 6px;
   font-size: clamp(10px, 2.8vmin, 12px);
 }
 .pip-document .mini-close { flex: 0 0 26px; height: 26px; }
@@ -4016,10 +4028,10 @@ html.vt-on .view.active {
 }
 .pip-document #mini-player .mini-lyrics-toggle {
   flex: none;
-  align-self: center;
-  margin: 0 0 4px;
-  padding: 4px 8px;
-  min-height: 24px;
+  align-self: flex-end;
+  margin: 0 0 4px auto;
+  padding: 4px 0 4px 8px;
+  min-height: 26px;
   font-size: clamp(10px, 2.8vmin, 12px);
 }
 .pip-document .mini-lyrics-section:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
