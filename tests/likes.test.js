@@ -60,3 +60,22 @@ test('malformed and duplicate stored likes are validated and the 500-song bound 
  const full=setup(t,core.serializeQueue(many,0));full.likes.toggle(song);
  assert.equal(full.likes.getAll().length,500);assert.match(full.messages[0],/LIMIT/);
 });
+
+test('like/unlike success notifications happen only after persistence and are readable inside Liked Songs',t=>{
+ const {w,likes,messages,el}=setup(t);
+ likes.toggle(song);
+ assert.equal(messages.at(-1),'Song added to Liked Songs');
+ assert.equal(el('liked-status').dataset.kind,'success');
+ assert.ok(w.localStorage.getItem('spotibai:likes').includes(song.id));
+ likes.open();
+ el('liked-body').querySelector('.like-button').click();
+ assert.equal(messages.at(-1),'Song removed from Liked Songs');
+ assert.equal(el('liked-status').textContent,'Song removed from Liked Songs');
+ w.Storage.prototype.setItem=()=>{throw Error('Denied')};
+ const before=messages.length;
+ likes.toggle(other);
+ assert.equal(messages.length,before+1);
+ assert.doesNotMatch(messages.at(-1),/Song added/);
+ assert.equal(el('liked-status').dataset.kind,'error');
+ assert.equal(likes.has(other.id),false);
+});

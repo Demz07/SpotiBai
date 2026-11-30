@@ -109,7 +109,7 @@ test("search displays real result data and Add queues once without interrupting 
   assert.equal(App.state.queue[1].id, ID);
   assert.equal(App.state.queue[1].title, "SONG");
   assert.equal(calls.filter(([name]) => name === "play").length, 0);
-  assert.equal(button.textContent, "In queue ✓");
+  assert.equal(button.textContent, "In tracks ✓");
   await button.onclick();
   assert.equal(App.state.queue.length, 2);
   App.state.queue.pop();

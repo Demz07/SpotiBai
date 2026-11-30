@@ -314,7 +314,7 @@ test("blocked background start preserves selection and queue; Resume is a real p
   assert.equal(App.state.isPlaying, false);
   assert.equal(App.state.queue.some((track) => track.failed), false);
   assert.equal(el("playback-notice").hidden, false);
-  assert.match(el("playback-notice-text").textContent, /queue is kept/);
+  assert.match(el("playback-notice-text").textContent, /tracks are kept/);
   assert.equal(w.navigator.mediaSession.playbackState, "paused");
   el("playback-resume").click();
   assert.equal(current(), 1);

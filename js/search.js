@@ -190,13 +190,13 @@
       const queued = App.state.queue.some((track) => track.id === id);
       button.disabled = queued || adding.has(id);
       button.textContent = queued
-        ? "In queue ✓"
+        ? "In tracks ✓"
         : adding.has(id)
           ? "Adding…"
           : "+ Add";
       button.setAttribute(
         "aria-label",
-        `${queued ? "Already queued" : "Add to queue"}: ${button.dataset.title}`,
+        `${queued ? "Already added" : "Add to tracks"}: ${button.dataset.title}`,
       );
     });
   }
@@ -218,7 +218,7 @@
       });
       if (token === sequence)
         el("yt-search-status").textContent =
-          `Added “${item.title}” to your queue.`;
+          `Added “${item.title}” to your tracks.`;
     } catch (e) {
       if (token === sequence)
         el("yt-search-status").textContent =

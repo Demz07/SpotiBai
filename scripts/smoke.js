@@ -469,7 +469,7 @@ async function main() {
   check("playlist save is persisted", !!window.localStorage.getItem("spotibai:playlists"));
   check("saving song preserves playback queue", window.App.state.queue.length === 5);
   doc.querySelectorAll("#lib-content .tr")[4].querySelector(".song-more").click();
-  [...$("playlist-body").querySelectorAll("button")].find((b) => b.textContent === "Remove from queue").click();
+  [...$("playlist-body").querySelectorAll("button")].find((b) => b.textContent === "Remove from tracks").click();
   check("remove asks for confirmation", $("remove-dialog").open && window.App.state.queue.length === 5);
   $("remove-confirm").click();
   await sleep(20);
